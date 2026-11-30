@@ -522,3 +522,103 @@ button, input, summary { font: inherit; }
   .carousel-preview { grid-template-columns: 1fr; gap: 1rem; }
   .carousel-dialog h2 { font-size: 2rem; }
 }
+
+/* Private Drive album and memory studio. */
+.drive-studio { min-height: 85vh; }
+.drive-studio .admin-intro { max-width: 1100px; }
+.drive-studio .admin-intro > p:last-child { max-width: 700px; }
+.drive-setup, .album-login { margin-top: 3rem; padding: clamp(1.5rem, 4vw, 3.5rem); border: 1px solid #4d4535; background: #171614; max-width: 1050px; }
+.drive-setup h2, .album-login h2 { font: 500 clamp(2rem, 4vw, 4rem)/1.05 var(--display); text-transform: uppercase; margin: 0 0 1.5rem; }
+.drive-setup p, .drive-setup li, .album-login p { font-size: 1rem; line-height: 1.8; color: var(--muted); }
+.drive-setup li { margin-bottom: 1.3rem; padding-left: .5rem; }
+.drive-setup ol { padding-left: 1.3rem; }
+.drive-setup code { color: var(--yellow); overflow-wrap: anywhere; }
+.drive-setup li > code { display: block; padding: .8rem; background: #080808; margin-top: .7rem; }
+.drive-setup .button { margin: .7rem .6rem 0 0; }
+.setup-keys { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1rem; }
+.setup-keys code { display: block; background: #080808; padding: .4rem .7rem; font-size: .875rem; border: 1px solid #454033; }
+.drive-setup .setup-missing { padding: .8rem 1rem; border-left: 3px solid var(--yellow); color: var(--paper); }
+.album-login { position: relative; overflow: hidden; border-left: 5px solid var(--yellow); }
+.album-login > span { position: absolute; right: 2rem; top: -2rem; font-size: 14rem; color: #e9c54b0b; pointer-events: none; }
+.album-login p { max-width: 600px; }
+.drive-toolbar { display: flex; gap: 2rem; justify-content: space-between; align-items: center; border-block: 1px solid var(--line); padding: 1.5rem 0; margin: 3rem 0; }
+.drive-toolbar .eyebrow { color: var(--yellow); }
+.drive-toolbar p { color: var(--muted); margin-bottom: 0; overflow-wrap: anywhere; }
+.drive-actions { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
+.drive-folder-form { max-width: 1050px; border: 1px solid var(--line); padding: 1.5rem; margin-block: 2rem; }
+.drive-folder-form label { font: 500 1.7rem var(--display); text-transform: uppercase; }
+.drive-folder-form p { color: var(--muted); line-height: 1.7; }
+.drive-folder-info { display: flex; gap: 1rem 2rem; flex-wrap: wrap; justify-content: space-between; padding: 1rem 0 2rem; }
+.drive-folder-info a { color: var(--yellow); text-decoration: underline; text-underline-offset: .3rem; font-weight: 600; }
+.drive-folder-info span { font-size: .875rem; color: var(--muted); }
+.drive-run-actions { margin-top: 1rem; }
+.drive-help { color: var(--muted); line-height: 1.7; max-width: 850px; font-size: 1rem; }
+.drive-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 3rem; }
+.drive-stats > div { border-top: 3px solid var(--yellow); background: #201b17; padding: 1.5rem; }
+.drive-stats strong { display: block; font: 500 clamp(2.5rem, 5vw, 5rem)/1 var(--display); color: var(--yellow); }
+.drive-stats span { display: block; margin-top: .8rem; font-size: .875rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.drive-notice { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 30; width: min(430px, calc(100vw - 3rem)); padding: 1rem 1.5rem; background: var(--paper); color: var(--ink); border-left: 4px solid var(--yellow); box-shadow: 0 12px 40px #0009; line-height: 1.6; }
+.drive-notice.is-error { border-color: var(--red); }
+.drive-warnings { border: 1px solid #6e5239; padding: 1rem 1.5rem; color: #dec9a4; }
+.drive-warnings summary { cursor: pointer; }
+.drive-warnings li { margin: .8rem 0; line-height: 1.7; }
+.studio-section { margin-top: 5rem; border-top: 1px solid var(--line); padding-top: 3rem; }
+.studio-heading { display: flex; justify-content: space-between; gap: 2rem; align-items: end; margin-bottom: 2.5rem; flex-wrap: wrap; }
+.studio-heading .section-kicker { margin-bottom: 1rem; }
+.studio-heading h2 { font: 500 clamp(2.5rem, 5vw, 5rem)/1 var(--display); text-transform: uppercase; margin: 0; }
+.studio-filters { display: flex; gap: .3rem; flex-wrap: wrap; }
+.studio-filter { min-height: 44px; padding: .7rem 1rem; background: transparent; color: var(--muted); border: 1px solid var(--line); font-size: .875rem; cursor: pointer; }
+.studio-filter.is-active { color: var(--ink); background: var(--yellow); border-color: var(--yellow); }
+.creation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; align-items: start; }
+.creation-card { background: #201c18; border: 1px solid #41382e; }
+.creation-visual { background: #090909; aspect-ratio: 4/5; overflow: hidden; }
+.creation-visual > button, .drive-photo-grid article > button { display: block; width: 100%; height: 100%; border: 0; background: transparent; padding: 0; cursor: zoom-in; position: relative; }
+.creation-visual img, .creation-visual video { width: 100%; height: 100%; object-fit: contain; }
+.creation-copy { padding: 1.4rem; }
+.creation-copy .eyebrow { color: var(--yellow); font-size: .75rem; }
+.creation-copy h3 { font: 500 2rem/1.1 var(--display); text-transform: uppercase; margin: .9rem 0; }
+.creation-copy > p:not(.eyebrow) { font-size: .875rem; color: var(--muted); line-height: 1.6; }
+.creation-copy .button { width: 100%; margin-top: .8rem; }
+.studio-empty { text-align: center; background: repeating-linear-gradient(135deg, #181613 0 20px, #151412 20px 40px); border: 1px dashed #5b5140; padding: 4rem 2rem; }
+.studio-empty > span { color: var(--yellow); font-size: 4rem; }
+.studio-empty h3 { font: 500 clamp(1.7rem, 3vw, 3rem)/1.2 var(--display); text-transform: uppercase; margin: 1rem 0; }
+.studio-empty p { max-width: 650px; color: var(--muted); line-height: 1.8; margin-inline: auto; }
+.drive-photo-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.drive-photo-grid article { min-width: 0; }
+.drive-photo-grid article > button { aspect-ratio: 1; height: auto; background: #28221b; }
+.drive-photo-grid img { width: 100%; height: 100%; object-fit: cover; }
+.drive-photo-grid h3 { font-size: .875rem; font-weight: 400; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.photo-kind { position: absolute; left: .5rem; bottom: .5rem; padding: .4rem .6rem; background: #0a0909; color: var(--yellow); font-size: .75rem; }
+.drive-disconnect { margin-top: 4rem; padding-top: 2rem; border-top: 1px solid var(--line); max-width: 850px; }
+.drive-disconnect p { color: var(--muted); line-height: 1.7; }
+.album-dialog { position: fixed; width: min(1000px, 94vw); max-height: 94svh; background: var(--ink); color: var(--paper); border: 1px solid var(--line); padding: 3rem 1rem 1rem; }
+.album-dialog::backdrop { background: #000d; backdrop-filter: blur(7px); }
+.album-dialog > img { max-height: 70svh; max-width: 100%; margin-inline: auto; object-fit: contain; }
+.album-dialog > div { padding: 1rem; }
+.album-dialog h2 { font: 500 2rem var(--display); overflow-wrap: anywhere; }
+.album-dialog .button { margin-right: .6rem; }
+@media (max-width: 1000px) {
+  .site-header nav { gap: 1rem; font-size: .8rem; }
+  .creation-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .drive-photo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .site-header nav { gap: .5rem; font-size: .75rem; }
+  .drive-toolbar { display: block; }
+  .drive-toolbar .drive-actions { margin-top: 1.5rem; }
+  .drive-stats { gap: .5rem; }
+  .drive-stats > div { padding: 1rem .6rem; }
+  .drive-stats strong { font-size: 2rem; }
+  .drive-stats span { font-size: .75rem; letter-spacing: 0; }
+  .drive-setup { padding: 1.3rem; }
+  .drive-setup .button { width: 100%; }
+  .drive-folder-form { padding: 1.2rem; }
+  .drive-folder-info { display: block; }
+  .drive-folder-info > span { display: block; margin-top: 1rem; }
+  .creation-grid { grid-template-columns: 1fr; }
+  .drive-photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .studio-filters { width: 100%; }
+  .studio-filter { flex: 1; padding: .7rem .5rem; }
+  .drive-studio .admin-intro h1 { font-size: 11.5vw; }
+  .album-dialog { padding-top: 3rem; }
+}

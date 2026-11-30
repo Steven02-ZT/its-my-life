@@ -5,6 +5,14 @@
 [build.environment]
   NODE_VERSION = "22"
 
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  external_node_modules = ["sharp", "ffmpeg-static"]
+
+[functions."album-render-background"]
+  included_files = ["server/assets/**", "node_modules/ffmpeg-static/ffmpeg"]
+
 [[headers]]
   for = "/*"
   [headers.values]
@@ -17,3 +25,8 @@
   [headers.values]
     Content-Type = "application/manifest+json"
     Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    Cache-Control = "private, no-store"

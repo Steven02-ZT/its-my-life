@@ -7,10 +7,21 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev:full": "netlify dev",
+    "check": "tsc --noEmit",
+    "build:functions": "netlify functions:build --src netlify/functions --functions .netlify/check-functions"
   },
-  "dependencies": {},
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12",
+    "@netlify/functions": "^6.1.2",
+    "ffmpeg-static": "^5.3.0",
+    "google-auth-library": "^11.3.4",
+    "sharp": "^0.35.6"
+  },
   "devDependencies": {
+    "@types/node": "^26.6.11",
+    "netlify-cli": "^27.20.1",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",
     "vitest": "^3.0.5"

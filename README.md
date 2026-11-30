@@ -1,100 +1,96 @@
 # It’s My Life — Alv + Sofía
 
-Archivo personal con estética de rock clásico y grunge: carteles de concierto, vinilos, recortes y amarillo de fanzine sobre negro y rojo. Vite + TypeScript + CSS, sin dependencias de ejecución. Las imágenes e historias incluidas son demostrativas.
+Archivo de pareja con estética de rock clásico y grunge. El álbum privado usa una carpeta de **Google Drive** y genera mosaicos, pósters y películas MP4 en Netlify, incluso con la web cerrada. La portada pública conserva fotos e historias de demostración; las fotos reales se ven en **Nuestro álbum** después de iniciar sesión.
 
-## Desarrollo
+Sitio: https://its-my-life-luv.netlify.app/
+
+## Configurar Google y Netlify
+
+Puedes reutilizar el proyecto **Somos Burros** y su cliente OAuth de tipo **Aplicación web**.
+
+1. Habilita **Google Drive API** en Google Cloud.
+2. En el cliente web, añade esta **URI de redirección autorizada**, exactamente:
+
+   ```text
+   https://its-my-life-luv.netlify.app/api/album/oauth/callback
+   ```
+
+3. Configura la pantalla de consentimiento con `openid`, `email` y `https://www.googleapis.com/auth/drive.readonly`. Si el proyecto está en Testing, añade las cuentas autorizadas como usuarios de prueba.
+4. En **Netlify → Project configuration → Environment variables**, configura estas variables para el ámbito **Functions** y el contexto **Production**:
+
+   | Variable | Valor |
+   | --- | --- |
+   | `GOOGLE_CLIENT_ID` | ID del cliente web, termina en `.apps.googleusercontent.com` |
+   | `GOOGLE_CLIENT_SECRET` | Secreto de ese mismo cliente OAuth |
+   | `ALBUM_OWNER_EMAIL` | Cuenta de Google que conectará la carpeta |
+   | `ALBUM_SECRET` | Valor aleatorio de al menos 32 caracteres, para cifrar el acceso guardado |
+   | `ALBUM_VIEWER_EMAILS` | Opcional: correos de Google permitidos para ver el álbum, separados por comas |
+
+   `ALBUM_SECRET` puede generarse con `openssl rand -base64 48`. Guarda su valor en Netlify; cambiarlo exige volver a conectar Drive. No compartas los secretos por chat ni los añadas a GitHub. Ninguno lleva el prefijo `VITE_`.
+
+5. Vuelve a desplegar la rama `main`. **Backstage** muestra las variables pendientes y la URI real de redirección.
+6. Abre **Backstage**, entra con tu cuenta y pulsa **Conectar Google Drive**. Autoriza el acceso sin conexión.
+7. Crea una carpeta en Drive, añade sus fotos y pega su enlace en **Carpeta de sus recuerdos**. Si la compartes con tu pareja, cualquiera de los dos podrá añadir recuerdos desde Drive.
+
+Google concede lectura de Drive, un permiso amplio: el código limita las consultas a los hijos directos de la carpeta elegida. No busca toda la unidad ni modifica originales. Este permiso permite descubrir fotos nuevas sin seleccionar cada archivo individualmente. El acceso al álbum web se restringe por correo en el servidor.
+
+**Autorización continua:** en proyectos External/Testing, Google caduca el acceso sin conexión a los siete días y hay que volver a autorizar. Para uso continuo revisa las opciones de audiencia/producción que correspondan a tu proyecto. El modo Personal de Google solo permite la cuenta creadora, por lo que no sirve si también necesitas que tu pareja inicie sesión. Una autorización puede revocarse en cualquier momento; la app muestra el fallo y permite reconectar.
+
+El flujo OAuth usa redirección completa y canje de código en el servidor con PKCE. La configuración clave es la URI de redirección; no utiliza la antigua ventana de Google Photos ni canjea secretos desde JavaScript público.
+
+## Qué crea automáticamente
+
+- Mosaico JPG de 1080 × 1350 con hasta seis fotos.
+- Póster JPG de 1080 × 1920 con hasta ocho fotos.
+- Película MP4 vertical de 720 × 1280, desde dos fotos, hasta diez fotos y 25 segundos. Es un montaje de fotos **sin audio**.
+- Galería privada, filtros, ampliación de imágenes y descargas autenticadas.
+
+Una función programada revisa Drive cada 15 minutos en el despliegue de producción. Si cambian las fotos recientes, envía un trabajo de fondo que genera las piezas. La sincronización manual y **Crear de nuevo** usan el mismo servidor; cerrar la pestaña o cerrar sesión no detiene el trabajo. **Automático: pausado** detiene nuevas revisiones programadas.
+
+Se consultan hasta 500 imágenes/videos directos de la carpeta y se preparan como máximo 40 vistas previas nuevas o modificadas por revisión. Las subcarpetas no se recorren. Las creaciones usan las diez fotos más recientes por fecha, y se conservan hasta doce piezas. Una revisión sin cambios no duplica las creaciones. Los videos de Drive aparecen como vistas previas y enlaces al original; el generador MP4 monta fotografías, no edita los videos de origen.
+
+Las miniaturas y las creaciones se guardan en Netlify Blobs. Las fotos eliminadas o movidas fuera de la carpeta desaparecen en la siguiente revisión, junto con las creaciones que las contienen. **Desconectar y limpiar el álbum web** revoca Drive y elimina las vistas previas y creaciones guardadas; conserva los originales de Drive. Functions y Blobs consumen los recursos de tu plan de Netlify.
+
+## Desarrollo y pruebas
+
+Requiere Node 22, npm y las dependencias opcionales de Sharp/FFmpeg para tu plataforma.
 
 ```bash
 npm ci
-npm run dev
+cp .env.example .env
+# Completa .env con credenciales locales, nunca las subas al repositorio.
+npm run dev:full
+```
+
+Netlify Dev integra Vite y las funciones. Autoriza también `http://localhost:8888/api/album/oauth/callback` en Google. Para local puedes fijar `ALBUM_URL=http://localhost:8888`. El almacenamiento local de Netlify Dev no sustituye los datos de producción. `npm run dev` sirve únicamente la portada y la interfaz; la conexión necesita las funciones.
+
+```bash
 npm test
-npm run build
+npm run build -- --base=/
+npm run build:functions
 ```
 
-Abre la URL que muestra Vite (por defecto `http://localhost:5173/its-my-life/`). La navegación usa hashes y funciona sin reglas de redirección SPA. Puedes configurar un Client ID en `.env.local` o introducirlo temporalmente en **Backstage → Configurar la conexión con Google**.
+Las pruebas cubren sesiones y permisos, OAuth/PKCE, CSRF, cifrado, descargas privadas y rangos, sincronización incremental, cancelación, limpieza y generación real de JPG/MP4. Las respuestas de Google y Netlify se simulan; no prueban por sí mismas una cuenta real.
 
-## Publicar en Netlify
+## Despliegue
 
-1. Importa este repositorio en Netlify y selecciona la rama con estos cambios.
-2. Netlify leerá `netlify.toml`: Node 22, comando `npm run build -- --base=/` y carpeta `dist`.
-3. Añade la variable de entorno pública `VITE_GOOGLE_CLIENT_ID` con tu Client ID web; vuelve a desplegar si la cambias. No añadas un secreto de cliente.
-4. En Google Cloud, añade el origen exacto del sitio, por ejemplo `https://tu-sitio.netlify.app`, a los **Orígenes JavaScript autorizados** del cliente OAuth. Añade también tu dominio propio si lo usas.
-5. Comprueba `/site.webmanifest`: debe responder JSON con tipo `application/manifest+json`, nunca el HTML de inicio.
+Netlify lee `netlify.toml`: Node 22, build `npm run build -- --base=/`, publicación `dist`, funciones en `netlify/functions`. Sharp y el binario FFmpeg se incluyen con el generador de fondo. La función programada solo se ejecuta automáticamente en producción. Los previews no permiten conectar cuentas reales.
 
-Netlify aplica `Cross-Origin-Opener-Policy: same-origin-allow-popups` a las páginas para permitir la comunicación con la ventana de Google. Vite sirve la misma cabecera en desarrollo y preview. No añadas `same-origin` ni `Cross-Origin-Embedder-Policy: require-corp` por encima de esta configuración si necesitas el selector OAuth.
+GitHub Pages puede mostrar la portada estática, pero **no ejecuta el álbum de Drive**: requiere Netlify Functions y Blobs. Las rutas de imágenes y manifest respetan la base de compilación. El módulo antiguo de Google Photos se conserva sin uso como referencia; la app activa utiliza Drive.
 
-No se ha creado ni publicado una cuenta o sitio de Netlify automáticamente.
+## Privacidad y mantenimiento
 
-## GitHub Pages
+El servidor verifica la identidad de Google y la lista de correos permitidos. La sesión dura hasta treinta días y usa cookie HttpOnly/SameSite; las mutaciones exigen origen y token CSRF. Solo el propietario cambia la conexión. Las rutas de archivos exigen sesión y comprueban que el archivo pertenezca al índice del álbum. No hay enlaces públicos a los blobs privados ni tokens de Google en el navegador.
 
-`npm run build` mantiene la base `/its-my-life/`. El workflow `.github/workflows/pages.yml` ejecuta pruebas y build en pull requests; despliega solo con push a `main` o `steven02-zt-its-my-life-pages`, o mediante ejecución manual. Configura **Settings → Pages → Source: GitHub Actions** y la variable de repositorio `VITE_GOOGLE_CLIENT_ID`.
+El refresh token se cifra con AES-256-GCM usando `ALBUM_SECRET`. Las fotos originales permanecen en Drive; Netlify almacena copias reducidas y las piezas generadas. Los errores no incluyen tokens ni respuestas OAuth sin filtrar. Tras revocar acceso o cambiar credenciales, vuelve a autorizar desde Backstage.
 
-GitHub Pages no aplica las cabeceras de `netlify.toml`. En un alojamiento con COOP estricto, configúralo como `same-origin-allow-popups`. Las advertencias internas de Google no sustituyen el resultado de la autorización: la interfaz solo confirma conexión al recibir un token válido con el permiso necesario.
+La portada pública se edita en `src/data/memories.ts` y `public/images`. Sus memorias de muestra y el carrusel descargable siguen funcionando independientemente del álbum privado.
 
-El manifest y las imágenes usan rutas relativas a la base de compilación para funcionar tanto en `/` como en `/its-my-life/`.
+## Documentación oficial
 
-## Google Photos: configuración y conexión
-
-Se usa **Google Identity Services (`initTokenClient`)**, el flujo oficial para acceder a APIs desde una app de navegador. No se canjean códigos en `oauth2.googleapis.com/token`, no se necesita un backend y no se acepta ningún secreto de cliente.
-
-En el proyecto de Google Cloud que prefieras:
-
-1. Habilita **Google Photos Picker API**. Photos Library API es una API diferente y no sustituye al Picker.
-2. Configura la pantalla de consentimiento y este alcance:
-   `https://www.googleapis.com/auth/photospicker.mediaitems.readonly`.
-3. Si el proyecto está en modo Testing, añade las cuentas que usarán la app como usuarios de prueba.
-4. Usa un cliente OAuth de tipo **Aplicación web**.
-5. Autoriza los orígenes exactos que uses. Por ejemplo:
-   - `http://localhost:5173`
-   - `http://127.0.0.1:5173`
-   - `http://127.0.0.1:4173` si pruebas en ese puerto
-   - `https://tu-sitio.netlify.app`
-   - `https://steven02-zt.github.io` si publicas en Pages
-6. Los orígenes llevan esquema, host y puerto, sin ruta ni barra final. Este flujo de token en ventana emergente no requiere una URI de redirección.
-
-Configura tu cliente público:
-
-```env
-VITE_GOOGLE_CLIENT_ID=123456789-tu-id.apps.googleusercontent.com
-```
-
-Las variables `VITE_` terminan en el JavaScript público. Nunca pongas contraseñas, secretos de cliente, refresh tokens ni tokens de acceso ahí. El campo del Backstage solo conserva el Client ID durante la pestaña; la variable de compilación evita tener que introducirlo cada vez.
-
-### Uso
-
-1. En **Backstage**, prepara la configuración y pulsa **Conectar Google Photos**.
-2. Autoriza en Google. Si cancelas o rechazas los permisos, la interfaz permite volver a intentarlo.
-3. Pulsa **Crear selección** y después **Abrir selector de Google**. Este enlace se abre con una acción explícita para evitar que el navegador bloquee una ventana creada después de una petición asíncrona.
-4. Elige hasta 50 fotos o videos y pulsa **Listo** en Google.
-5. Vuelve y pulsa **Recuperar selección**. El sondeo respeta el intervalo y tiempo límite de Google; las páginas de resultados se recuperan completas.
-6. Descarga los archivos y los metadatos JSON. Las miniaturas y descargas usan autorización Bearer. Para videos se solicita `=dv`; para imágenes, `=d`.
-7. **Desconectar Google** revoca el acceso y vacía los resultados. La caducidad del token también deshabilita acciones y limpia las vistas previas.
-
-Las URLs y sesiones de Google son temporales. Las fotos seleccionadas no se publican en el archivo automáticamente: descarga lo que quieras e incorpóralo como contenido propio. No se recorre toda tu biblioteca ni se escribe sobre el repositorio desde la app.
-
-### Diagnóstico
-
-- **400 en `/token` con el código anterior:** el canje manual del código de un cliente web desde el navegador no era un flujo válido sin su configuración de servidor. El nuevo flujo GIS solicita el token directamente.
-- **`origin_mismatch` / `invalid_client`:** comprueba que el Client ID sea web, que el origen mostrado en Backstage esté autorizado exactamente y que estés usando el ID del proyecto correcto.
-- **403 del Picker:** revisa que Photos Picker API esté habilitada, el alcance concedido y la cuenta añadida a los usuarios de prueba.
-- **Ventana bloqueada o cerrada:** permite ventanas emergentes y vuelve a conectar. La app no sondea `popup.closed` ni cierra ventanas OAuth manualmente.
-- **Error de manifest en la línea 1:** revisa la respuesta de red; a menudo se está sirviendo HTML en una URL de manifest equivocada. La compilación para Netlify usa la raíz y el manifest tiene rutas relativas.
-
-La conexión con una cuenta real requiere un Client ID autorizado y consentimiento de su titular. Las pruebas automáticas simulan las respuestas OAuth y del Picker; no implican una autorización real.
-
-## Contenido propio
-
-Edita `src/data/memories.ts`: nombres, títulos, capítulos, fechas ISO y fotos de `public/images`. Las rutas usan `import.meta.env.BASE_URL`. El contador se deriva de la memoria más antigua; los datos actuales son de muestra. Ajusta las URLs sociales de `index.html` y `site.url` al dominio final.
-
-Las memorias tienen enlaces `#memory/<id>`. El botón **Crear carrusel 4:5** genera tres PNG de 1080 × 1350 para descargar. El sonido es una composición sintética original que solo empieza cuando lo activas.
-
-## Privacidad
-
-Sin backend, analytics, Local Storage ni Session Storage. Tokens y sesiones de selección viven en memoria; las vistas previas se generan como URLs Blob y se liberan al desconectar. Google puede utilizar sus propias cookies dentro de sus servicios. No se registran tokens, códigos ni fotos en consola. Recargar requiere reconectar.
-
-## Referencias oficiales
-
-- [Token model de Google Identity Services](https://developers.google.com/identity/oauth2/web/guides/use-token-model)
-- [Clientes OAuth, orígenes y COOP](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid)
-- [Sesiones de Google Photos Picker](https://developers.google.com/photos/picker/guides/sessions)
-- [Miniaturas y descargas autorizadas](https://developers.google.com/photos/picker/guides/media-items)
+- [OAuth para aplicaciones de servidor](https://developers.google.com/identity/protocols/oauth2/web-server)
+- [Caducidad de autorizaciones y audiencia](https://support.google.com/cloud/answer/15549945)
+- [Permisos de Drive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)
+- [Funciones de fondo de Netlify](https://docs.netlify.com/build/functions/background-functions/)
+- [Funciones programadas](https://docs.netlify.com/build/functions/scheduled-functions/)
+- [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/)
