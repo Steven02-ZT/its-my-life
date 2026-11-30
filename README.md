@@ -1,103 +1,100 @@
 # It’s My Life — Alv + Sofía
 
-Sitio personal estático, editorial y mobile-first para el archivo vivo de Alv + Sofía. Está construido con Vite, TypeScript puro y CSS, sin framework ni dependencias de ejecución. Todas las imágenes incluidas son ilustraciones originales de demostración y están claramente marcadas.
+Archivo personal con estética de rock clásico y grunge: carteles de concierto, vinilos, recortes y amarillo de fanzine sobre negro y rojo. Vite + TypeScript + CSS, sin dependencias de ejecución. Las imágenes e historias incluidas son demostrativas.
 
-## Desarrollo y publicación
+## Desarrollo
 
 ```bash
-npm install
+npm ci
 npm run dev
 npm test
 npm run build
 ```
 
-GitHub Pages publica `dist` con `.github/workflows/pages.yml`. El workflow se ejecuta al publicar en la rama `steven02-zt-its-my-life-pages` o manualmente. Asegúrate de configurar **Settings → Pages → Source: GitHub Actions**. La base de Vite es `/its-my-life/`; si el repositorio tiene otro nombre, cambia `base` en `vite.config.ts`, los prefijos `/its-my-life/` de `index.html`, `public/site.webmanifest`, `public/404.html`, `src/data/memories.ts` y la URL de producción de `src/data/memories.ts`.
+Abre la URL que muestra Vite (por defecto `http://localhost:5173/its-my-life/`). La navegación usa hashes y funciona sin reglas de redirección SPA. Puedes configurar un Client ID en `.env.local` o introducirlo temporalmente en **Backstage → Configurar la conexión con Google**.
 
-La vista de una memoria usa hashes (`#memory/<id>`), por lo que funciona en Pages sin configuración especial del servidor. `404.html` redirige cualquier ruta desconocida al inicio.
+## Publicar en Netlify
 
-## Reemplazar el contenido demo
+1. Importa este repositorio en Netlify y selecciona la rama con estos cambios.
+2. Netlify leerá `netlify.toml`: Node 22, comando `npm run build -- --base=/` y carpeta `dist`.
+3. Añade la variable de entorno pública `VITE_GOOGLE_CLIENT_ID` con tu Client ID web; vuelve a desplegar si la cambias. No añadas un secreto de cliente.
+4. En Google Cloud, añade el origen exacto del sitio, por ejemplo `https://tu-sitio.netlify.app`, a los **Orígenes JavaScript autorizados** del cliente OAuth. Añade también tu dominio propio si lo usas.
+5. Comprueba `/site.webmanifest`: debe responder JSON con tipo `application/manifest+json`, nunca el HTML de inicio.
 
-Todo el contenido reemplazable está en **`src/data/memories.ts`**:
+Netlify aplica `Cross-Origin-Opener-Policy: same-origin-allow-popups` a las páginas para permitir la comunicación con la ventana de Google. Vite sirve la misma cabecera en desarrollo y preview. No añadas `same-origin` ni `Cross-Origin-Embedder-Policy: require-corp` por encima de esta configuración si necesitas el selector OAuth.
 
-1. Cambia `site.names`, `site.title`, `site.headline`, `site.intro` y `site.url`.
-2. Añade tus fotografías a `public/images`.
-3. Sustituye el arreglo `memories`. Usa fechas ISO `YYYY-MM-DD`, IDs estables para las URLs y contenido propio.
-4. Ajusta `chapter` al capítulo (`inicio`, `carreteras`, `hogar` o `después`), o modifica `chapters`.
-5. Cambia `site.url`, la URL canónica/OpenGraph de `index.html` y `public/social-card.svg`.
-6. El contador siempre se deriva de la fecha más temprana del arreglo; no se configura manualmente.
-7. Quita/reemplaza los textos de demostración, la clase `demo` y las notas visuales cuando publiques contenido real.
+No se ha creado ni publicado una cuenta o sitio de Netlify automáticamente.
 
-Las imágenes locales no salen del navegador. Los enlaces de memoria son compartibles. El carrusel de Instagram se genera al pulsar **Crear carrusel 4:5** dentro de una memoria; descarga tres PNG de 1080 × 1350 con portada, relato y enlace/branded.
+## GitHub Pages
 
-## Configurar Google Photos Picker API
+`npm run build` mantiene la base `/its-my-life/`. El workflow `.github/workflows/pages.yml` ejecuta pruebas y build en pull requests; despliega solo con push a `main` o `steven02-zt-its-my-life-pages`, o mediante ejecución manual. Configura **Settings → Pages → Source: GitHub Actions** y la variable de repositorio `VITE_GOOGLE_CLIENT_ID`.
 
-La herramienta no incluye ni inventa credenciales. Sin un cliente público válido muestra un estado claro y permanece deshabilitada.
+GitHub Pages no aplica las cabeceras de `netlify.toml`. En un alojamiento con COOP estricto, configúralo como `same-origin-allow-popups`. Las advertencias internas de Google no sustituyen el resultado de la autorización: la interfaz solo confirma conexión al recibir un token válido con el permiso necesario.
 
-### 1. Proyecto y consentimiento
+El manifest y las imágenes usan rutas relativas a la base de compilación para funcionar tanto en `/` como en `/its-my-life/`.
 
-1. Abre [Google Cloud Console](https://console.cloud.google.com/) y selecciona o crea un proyecto.
-2. En **APIs & Services → Library**, habilita **Google Photos Picker API**.
-3. Configura la **OAuth consent screen** como “External”.
-4. Completa nombre de app, correo de soporte y datos de contacto; añade el alcance `https://www.googleapis.com/auth/photospicker.mediaitems.readonly`.
-5. Mientras la app esté en modo Testing, añade como usuarios de prueba las cuentas que van a usar la herramienta. Para uso público, solicita la verificación que Google requiera antes de pasar a producción.
+## Google Photos: configuración y conexión
 
-### 2. Cliente OAuth de navegador
+Se usa **Google Identity Services (`initTokenClient`)**, el flujo oficial para acceder a APIs desde una app de navegador. No se canjean códigos en `oauth2.googleapis.com/token`, no se necesita un backend y no se acepta ningún secreto de cliente.
 
-1. En **APIs & Services → Credentials**, pulsa **Create credentials → OAuth client ID**.
-2. Selecciona **Web application**.
-3. Registra los orígenes JavaScript exactos:
-   - desarrollo local: `http://127.0.0.1:5173` (o el puerto que uses; este proyecto puede ejecutarse en `4173`);
-   - producción: `https://USUARIO.github.io`.
-4. Registra las URI de redirección exactas:
-   - desarrollo: `http://127.0.0.1:4173/its-my-life/`;
-   - producción: `https://USUARIO.github.io/its-my-life/`.
-5. Copia solamente el **Client ID** que termina en `.apps.googleusercontent.com`. Nunca copies el secreto en el proyecto; los clientes web registrados pueden mostrarlo en consola, pero este flujo browser-only no lo necesita ni lo acepta.
+En el proyecto de Google Cloud que prefieras:
 
-### 3. Variable y entorno
+1. Habilita **Google Photos Picker API**. Photos Library API es una API diferente y no sustituye al Picker.
+2. Configura la pantalla de consentimiento y este alcance:
+   `https://www.googleapis.com/auth/photospicker.mediaitems.readonly`.
+3. Si el proyecto está en modo Testing, añade las cuentas que usarán la app como usuarios de prueba.
+4. Usa un cliente OAuth de tipo **Aplicación web**.
+5. Autoriza los orígenes exactos que uses. Por ejemplo:
+   - `http://localhost:5173`
+   - `http://127.0.0.1:5173`
+   - `http://127.0.0.1:4173` si pruebas en ese puerto
+   - `https://tu-sitio.netlify.app`
+   - `https://steven02-zt.github.io` si publicas en Pages
+6. Los orígenes llevan esquema, host y puerto, sin ruta ni barra final. Este flujo de token en ventana emergente no requiere una URI de redirección.
 
-Crea `.env.local` (está ignorado por Git):
+Configura tu cliente público:
 
 ```env
-VITE_GOOGLE_CLIENT_ID=...apps.googleusercontent.com
+VITE_GOOGLE_CLIENT_ID=123456789-tu-id.apps.googleusercontent.com
 ```
 
-La variable `VITE_` es pública por definición y termina en el bundle. **Nunca configures secretos, refresh tokens o tokens de acceso en variables Vite.** Para Pages, escribe el mismo ID en **Repository Settings → Secrets and variables → Actions → Variables** con el nombre `VITE_GOOGLE_CLIENT_ID`. El workflow lo inyecta exclusivamente durante el build.
+Las variables `VITE_` terminan en el JavaScript público. Nunca pongas contraseñas, secretos de cliente, refresh tokens ni tokens de acceso ahí. El campo del Backstage solo conserva el Client ID durante la pestaña; la variable de compilación evita tener que introducirlo cada vez.
 
-## Importar con Google Photos Picker
+### Uso
 
-1. Abre `#admin` / “Herramientas”.
-2. Pulsa **Conectar Google Photos**. La autorización usa authorization code + PKCE (`S256`), estado aleatorio, sin secreto de cliente y sin almacenamiento.
-3. Autoriza y permite que la ventana devuelva el código.
-4. Pulsa **Abrir selector**. En la ventana oficial de Google selecciona hasta 50 elementos y confirma.
-5. Vuelve a la página y pulsa **Recuperar selección**. El sitio sondea la sesión hasta que Google confirma la selección.
-6. La tabla recupera ID, nombre, MIME, tipo y metadatos disponibles (incluidos fecha de creación, dimensiones y cámara cuando Google los entrega).
-7. Usa **Descargar archivo** en cada fotografía o **Descargar metadatos JSON** para un paquete reproducible, estructurado y sin URLs temporales.
-8. Copia las fotos deseadas a `public/images` y convierte los datos JSON al formato de `src/data/memories.ts`. La herramienta no escribe sobre el repositorio: una página estática no puede hacerlo.
+1. En **Backstage**, prepara la configuración y pulsa **Conectar Google Photos**.
+2. Autoriza en Google. Si cancelas o rechazas los permisos, la interfaz permite volver a intentarlo.
+3. Pulsa **Crear selección** y después **Abrir selector de Google**. Este enlace se abre con una acción explícita para evitar que el navegador bloquee una ventana creada después de una petición asíncrona.
+4. Elige hasta 50 fotos o videos y pulsa **Listo** en Google.
+5. Vuelve y pulsa **Recuperar selección**. El sondeo respeta el intervalo y tiempo límite de Google; las páginas de resultados se recuperan completas.
+6. Descarga los archivos y los metadatos JSON. Las miniaturas y descargas usan autorización Bearer. Para videos se solicita `=dv`; para imágenes, `=d`.
+7. **Desconectar Google** revoca el acceso y vacía los resultados. La caducidad del token también deshabilita acciones y limpia las vistas previas.
 
-> Google Photos Picker solo devuelve la elección explícita del usuario, no toda la biblioteca. Las sesiones y URLs de descarga son temporales. Si caducan, vuelve a conectar.
+Las URLs y sesiones de Google son temporales. Las fotos seleccionadas no se publican en el archivo automáticamente: descarga lo que quieras e incorpóralo como contenido propio. No se recorre toda tu biblioteca ni se escribe sobre el repositorio desde la app.
 
-## Privacidad y seguridad
+### Diagnóstico
 
-- No hay backend, base de datos, analytics, cookies, Local Storage ni Session Storage.
-- El verifier, estado, token y sesión viven únicamente en memoria en JavaScript.
-- Los tokens de acceso tienen vida corta y se descartan al cerrar/navegar fuera de la página; se intentan revocar en `beforeunload`.
-- Se revoca explícitamente al solicitar desconexión mediante la API interna (si se integra una UI futura).
-- No se conserva una foto o metadato en el sitio. Las descargas se envían directamente al navegador.
-- El código usa estricta validación de origen/estado para el popup OAuth.
-- `site.webmanifest`, favicon, SEO, OpenGraph y la página 404 están incluidos.
+- **400 en `/token` con el código anterior:** el canje manual del código de un cliente web desde el navegador no era un flujo válido sin su configuración de servidor. El nuevo flujo GIS solicita el token directamente.
+- **`origin_mismatch` / `invalid_client`:** comprueba que el Client ID sea web, que el origen mostrado en Backstage esté autorizado exactamente y que estés usando el ID del proyecto correcto.
+- **403 del Picker:** revisa que Photos Picker API esté habilitada, el alcance concedido y la cuenta añadida a los usuarios de prueba.
+- **Ventana bloqueada o cerrada:** permite ventanas emergentes y vuelve a conectar. La app no sondea `popup.closed` ni cierra ventanas OAuth manualmente.
+- **Error de manifest en la línea 1:** revisa la respuesta de red; a menudo se está sirviendo HTML en una URL de manifest equivocada. La compilación para Netlify usa la raíz y el manifest tiene rutas relativas.
 
-## Audio
+La conexión con una cuenta real requiere un Client ID autorizado y consentimiento de su titular. Las pruebas automáticas simulan las respuestas OAuth y del Picker; no implican una autorización real.
 
-La pieza musical es original y se sintetiza en tiempo real con Web Audio: osciladores, filtros y una secuencia propia. No contiene muestras, canciones comerciales ni audio con copyright. El usuario debe pulsar Sonido (requisito de autoplay de los navegadores); ocultar la pestaña pausa el audio. La animación y el marquee respetan `prefers-reduced-motion`.
+## Contenido propio
 
-## Estructura
+Edita `src/data/memories.ts`: nombres, títulos, capítulos, fechas ISO y fotos de `public/images`. Las rutas usan `import.meta.env.BASE_URL`. El contador se deriva de la memoria más antigua; los datos actuales son de muestra. Ajusta las URLs sociales de `index.html` y `site.url` al dominio final.
 
-```text
-src/data/memories.ts   Contenido demo central y único módulo que cambia para importar
-src/googlePhotos.ts    PKCE, Picker, polling, metadatos, descarga
-src/carousel.ts        Render Canvas 4:5 para Instagram
-src/music.ts           Composición original Web Audio
-src/main.ts            Vistas, enrutado por hash y modo herramientas
-src/utils.ts           Fechas, contador, paquetes y utilidades de exportación
-public/images          Placeholders SVG originales
-```
+Las memorias tienen enlaces `#memory/<id>`. El botón **Crear carrusel 4:5** genera tres PNG de 1080 × 1350 para descargar. El sonido es una composición sintética original que solo empieza cuando lo activas.
+
+## Privacidad
+
+Sin backend, analytics, Local Storage ni Session Storage. Tokens y sesiones de selección viven en memoria; las vistas previas se generan como URLs Blob y se liberan al desconectar. Google puede utilizar sus propias cookies dentro de sus servicios. No se registran tokens, códigos ni fotos en consola. Recargar requiere reconectar.
+
+## Referencias oficiales
+
+- [Token model de Google Identity Services](https://developers.google.com/identity/oauth2/web/guides/use-token-model)
+- [Clientes OAuth, orígenes y COOP](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid)
+- [Sesiones de Google Photos Picker](https://developers.google.com/photos/picker/guides/sessions)
+- [Miniaturas y descargas autorizadas](https://developers.google.com/photos/picker/guides/media-items)

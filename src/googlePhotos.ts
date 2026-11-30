@@ -1,13 +1,30 @@
 import { downloadBlob, metadataPackage } from './utils';
 
-const AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
-const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
+export const PHOTOS_SCOPE = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly';
 const PICKER_ENDPOINT = 'https://photospicker.googleapis.com/v1';
-const SCOPE = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly';
+const GIS_SCRIPT = 'https://accounts.google.com/gsi/client';
 
-interface Token {
-  accessToken: string;
-  expiresAt: number;
+interface TokenResponse {
+  access_token?: string;
+  expires_in?: number | string;
+  scope?: string;
+  error?: string;
+}
+
+export interface GoogleOAuth {
+  initTokenClient(config: {
+    client_id: string;
+    scope: string;
+    include_granted_scopes: boolean;
+    callback: (response: TokenResponse) => void;
+    error_callback: (error: { type: string }) => void;
+  }): { requestAccessToken(options: { prompt: string }): void };
+  hasGrantedAllScopes(response: TokenResponse, ...scopes: string[]): boolean;
+  revoke(token: string, done: () => void): void;
+}
+
+declare global {
+  interface Window { google?: { accounts?: { oauth2?: GoogleOAuth } } }
 }
 
 export interface PickerMediaItem {
@@ -24,138 +41,269 @@ interface RawMediaItem {
   id: string;
   createTime?: string;
   type?: string;
-  baseUrl?: string;
-  filename?: string;
-  mimeType?: string;
   mediaFile?: {
     baseUrl: string;
     filename: string;
     mimeType: string;
     mediaFileMetadata?: Record<string, unknown>;
   };
-  metadata?: Record<string, unknown>;
 }
 
 interface PickerSession {
   id: string;
   pickerUri?: string;
   mediaItemsSet?: boolean;
+  pollingConfig?: { pollInterval?: string; timeoutIn?: string };
 }
 
-function randomString(length = 64): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(length));
-  return base64Url(bytes);
+let loadingGoogle: Promise<GoogleOAuth> | undefined;
+
+export function isGoogleClientId(value: string): boolean {
+  return /^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(value);
 }
 
-function base64Url(value: ArrayBuffer | Uint8Array): string {
-  const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export function loadGoogleIdentity(): Promise<GoogleOAuth> {
+  const oauth = window.google?.accounts?.oauth2;
+  if (oauth) return Promise.resolve(oauth);
+  if (loadingGoogle) return loadingGoogle;
+  loadingGoogle = new Promise<GoogleOAuth>((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = GIS_SCRIPT;
+    script.async = true;
+    const fail = () => {
+      clearTimeout(timeout);
+      script.remove();
+      loadingGoogle = undefined;
+      reject(new Error('No se pudo cargar Google. Revisa tu conexión o bloqueador y vuelve a intentar.'));
+    };
+    const timeout = window.setTimeout(fail, 15_000);
+    script.onerror = fail;
+    script.onload = () => {
+      const loaded = window.google?.accounts?.oauth2;
+      if (!loaded) { fail(); return; }
+      clearTimeout(timeout);
+      resolve(loaded);
+    };
+    document.head.append(script);
+  });
+  return loadingGoogle;
 }
 
-async function verifierChallenge(verifier: string): Promise<string> {
-  return base64Url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+export function durationMs(value: string | undefined, fallback: number): number {
+  const seconds = Number(value?.match(/^(\d+(?:\.\d+)?)s$/)?.[1]);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : fallback;
 }
 
 export class GooglePhotosPicker {
-  private token?: Token;
+  private token?: { accessToken: string; expiresAt: number };
   private session?: PickerSession;
+  private oauth?: GoogleOAuth;
+  private cancelConnect?: () => void;
+  private expiryTimer?: number;
+  private requests = new AbortController();
+  private previewUrls = new Set<string>();
+  private generation = 0;
+  private polling = false;
+  readonly onChange = new EventTarget();
   items: PickerMediaItem[] = [];
 
   constructor(private readonly clientId: string) {}
 
-  get connected(): boolean {
-    return Boolean(this.token && this.token.expiresAt > Date.now());
+  get ready(): boolean { return Boolean(this.oauth); }
+  get connected(): boolean { return Boolean(this.token && this.token.expiresAt > Date.now()); }
+  get pickerUrl(): string | undefined { return this.session?.pickerUri; }
+  get hasSession(): boolean { return Boolean(this.session); }
+  get isPolling(): boolean { return this.polling; }
+
+  async prepare(): Promise<void> {
+    if (!isGoogleClientId(this.clientId)) throw new Error('Introduce un Client ID web válido de Google.');
+    this.oauth = await loadGoogleIdentity();
   }
 
-  async connect(): Promise<void> {
-    const verifier = randomString();
-    const state = randomString(32);
-    const redirectUri = new URL(import.meta.env.BASE_URL, location.origin).href;
-    const popup = window.open('about:blank', 'google-photos-oauth', 'width=520,height=720,popup');
-    if (!popup) throw new Error('El navegador bloqueó la ventana de autorización. Permite ventanas emergentes y vuelve a intentar.');
-    const params = new URLSearchParams({
-      client_id: this.clientId,
-      redirect_uri: redirectUri,
-      response_type: 'code',
-      scope: SCOPE,
-      state,
-      code_challenge: await verifierChallenge(verifier),
-      code_challenge_method: 'S256',
-      access_type: 'online',
-      prompt: 'consent select_account',
+  // Must be called directly from the click, after prepare(), to preserve user activation.
+  connect(): Promise<void> {
+    if (!this.oauth) return Promise.reject(new Error('Google todavía está cargando. Vuelve a intentar.'));
+    if (this.cancelConnect) return Promise.reject(new Error('Ya hay una autorización en curso.'));
+    const oauth = this.oauth;
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        this.cancelConnect = undefined;
+        error ? reject(error) : resolve();
+      };
+      const timeout = window.setTimeout(() => finish(new Error('La autorización tardó demasiado. Vuelve a conectar.')), 180_000);
+      this.cancelConnect = () => finish(new Error('Conexión cancelada.'));
+      try {
+        const client = oauth.initTokenClient({
+          client_id: this.clientId,
+          scope: PHOTOS_SCOPE,
+          include_granted_scopes: false,
+          callback: response => {
+            if (settled) return;
+            if (response.error || !response.access_token) {
+              finish(new Error(response.error === 'access_denied'
+                ? 'No se concedió acceso. Puedes volver a conectar cuando quieras.'
+                : 'Google no pudo autorizar la conexión. Revisa el cliente web, el origen autorizado y los usuarios de prueba.'));
+              return;
+            }
+            if (!oauth.hasGrantedAllScopes(response, PHOTOS_SCOPE)) {
+              oauth.revoke(response.access_token, () => undefined);
+              finish(new Error('Permite seleccionar fotos de Google Photos para continuar.'));
+              return;
+            }
+            const lifetime = Number(response.expires_in);
+            if (!Number.isFinite(lifetime) || lifetime <= 0) {
+              finish(new Error('Google devolvió una autorización sin duración válida. Vuelve a conectar.'));
+              return;
+            }
+            this.clearSession();
+            this.token = { accessToken: response.access_token, expiresAt: Date.now() + lifetime * 1000 };
+            this.expiryTimer = window.setTimeout(() => this.clearSession(), Math.min(lifetime * 1000, 2_147_483_647));
+            finish();
+            this.changed();
+          },
+          error_callback: error => finish(new Error(error.type === 'popup_closed'
+            ? 'Cerraste la ventana de Google. Puedes volver a conectar.'
+            : error.type === 'popup_failed_to_open'
+              ? 'Permite ventanas emergentes para conectar tu cuenta de Google.'
+              : 'No se pudo abrir Google. Revisa las ventanas emergentes y vuelve a intentar.')),
+        });
+        client.requestAccessToken({ prompt: 'consent' });
+      } catch { finish(new Error('No se pudo iniciar Google. Revisa la configuración del cliente web.')); }
     });
-    popup.location.href = `${AUTH_ENDPOINT}?${params}`;
-    const code = await waitForCode(popup, state, redirectUri);
-    const response = await fetch(TOKEN_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: this.clientId,
-        code,
-        code_verifier: verifier,
-        grant_type: 'authorization_code',
-        redirect_uri: redirectUri,
-      }),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(`No se pudo completar OAuth (${data.error_description ?? data.error ?? response.status}).`);
-    this.token = {
-      accessToken: data.access_token,
-      expiresAt: Date.now() + (Number(data.expires_in) || 300) * 1000,
-    };
   }
 
-  async openPicker(maxItemCount = 50): Promise<void> {
+  async openPicker(maxItemCount = 50): Promise<string> {
+    // A normal link opens the returned URI in a second user gesture: no blocked async popup.
+    if (this.session) await this.request(`/sessions/${encodeURIComponent(this.session.id)}`, { method: 'DELETE' });
+    this.session = undefined;
     this.session = await this.request<PickerSession>('/sessions', {
-      method: 'POST',
-      body: JSON.stringify({ pickingConfig: { maxItemCount } }),
+      method: 'POST', body: JSON.stringify({ pickingConfig: { maxItemCount: String(maxItemCount) } }),
     });
-    if (!this.session.pickerUri) throw new Error('Google no devolvió una sesión del selector.');
-    window.open(this.session.pickerUri, '_blank', 'noopener,noreferrer');
+    const uri = this.session.pickerUri;
+    if (!uri || !uri.startsWith('https://photos.google.com/')) {
+      this.session = undefined;
+      throw new Error('Google no devolvió un enlace válido del selector. Vuelve a crear la selección.');
+    }
+    this.changed();
+    return uri;
   }
 
-  async pollPicker(onPoll: (attempt: number) => void, attempts = 90): Promise<void> {
-    if (!this.session?.id) throw new Error('Crea primero una sesión del selector.');
-    for (let attempt = 1; attempt <= attempts; attempt++) {
-      onPoll(attempt);
-      const current = await this.request<PickerSession>(`/sessions/${encodeURIComponent(this.session.id)}`);
-      if (current.mediaItemsSet) {
-        this.items = await this.retrieveItems(this.session.id);
-        return;
+  async pollPicker(onPoll: (attempt: number) => void): Promise<void> {
+    if (!this.session) throw new Error('Crea primero una selección.');
+    if (this.polling) throw new Error('Ya estamos consultando esta selección.');
+    const session = this.session;
+    const generation = this.generation;
+    const signal = this.requests.signal;
+    let deadline = Date.now() + durationMs(session.pollingConfig?.timeoutIn, 180_000);
+    let interval = Math.max(1000, durationMs(session.pollingConfig?.pollInterval, 5000));
+    this.polling = true;
+    this.changed();
+    try {
+      for (let attempt = 1; Date.now() < deadline; attempt++) {
+        onPoll(attempt);
+        const current = await this.request<PickerSession>(`/sessions/${encodeURIComponent(session.id)}`);
+        if (current.mediaItemsSet) {
+          const items = await this.retrieveItems(session.id);
+          if (generation !== this.generation) throw new Error('La conexión cambió. Vuelve a conectar.');
+          this.releasePreviews();
+          this.items = items;
+          return;
+        }
+        interval = Math.max(1000, durationMs(current.pollingConfig?.pollInterval, interval));
+        deadline = Math.min(deadline, Date.now() + durationMs(current.pollingConfig?.timeoutIn, deadline - Date.now()));
+        if (Date.now() >= deadline) break;
+        await abortableDelay(Math.min(interval, deadline - Date.now()), signal);
       }
-      await new Promise(resolve => setTimeout(resolve, 2000));
-    }
-    throw new Error('No se confirmó la selección. Vuelve a abrir el selector.');
+      throw new Error('La selección no se confirmó a tiempo. Crea una selección nueva.');
+    } finally { this.polling = false; this.changed(); }
+  }
+
+  async thumbnail(item: PickerMediaItem): Promise<string> {
+    const response = await this.mediaRequest(`${item.baseUrl}=w420-h420-c`);
+    const url = URL.createObjectURL(await response.blob());
+    this.previewUrls.add(url);
+    return url;
   }
 
   async download(item: PickerMediaItem): Promise<void> {
-    const response = await fetch(`${item.baseUrl}=d`);
-    if (!response.ok) throw new Error(`La foto ya no está disponible (${response.status}).`);
-    downloadBlob(await response.blob(), safeFilename(item.filename));
+    const video = item.type === 'VIDEO' || item.mimeType.startsWith('video/');
+    const response = await this.mediaRequest(`${item.baseUrl}=${video ? 'dv' : 'd'}`);
+    downloadBlob(await response.blob(), item.filename.replace(/[^a-zA-Z0-9._-]/g, '_'));
   }
 
   downloadMetadata(): void {
     downloadBlob(metadataPackage(this.items.map(({ baseUrl: _baseUrl, ...item }) => item)), 'its-my-life-google-photos-metadata.json');
   }
 
-  async disconnect(): Promise<void> {
-    const token = this.token?.accessToken;
-    this.token = undefined;
-    this.items = [];
-    this.session = undefined;
-    if (token) await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, {
-      method: 'POST', mode: 'no-cors',
-    }).catch(() => undefined);
+  releasePreviews(): void {
+    this.previewUrls.forEach(url => URL.revokeObjectURL(url));
+    this.previewUrls.clear();
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    if (!this.connected || !this.token) throw new Error('La autorización caducó. Vuelve a conectar Google Photos.');
-    const response = await fetch(`${PICKER_ENDPOINT}${path}`, {
-      ...init,
-      headers: { Authorization: `Bearer ${this.token.accessToken}`, 'Content-Type': 'application/json', ...init.headers },
+  disconnect(): void {
+    const token = this.token?.accessToken;
+    const sessionId = this.session?.id;
+    // Best effort cleanup before revocation. Clear local data immediately.
+    if (token && sessionId) void fetch(`${PICKER_ENDPOINT}/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, keepalive: true,
+    }).catch(() => undefined);
+    this.cancelConnect?.();
+    this.clearSession();
+    if (token) this.oauth?.revoke(token, () => undefined);
+  }
+
+  private changed(): void { this.onChange.dispatchEvent(new Event('change')); }
+
+  private clearSession(): void {
+    clearTimeout(this.expiryTimer);
+    this.generation++;
+    this.requests.abort();
+    this.requests = new AbortController();
+    this.token = undefined;
+    this.session = undefined;
+    this.items = [];
+    this.releasePreviews();
+    this.changed();
+  }
+
+  private authorization(): string {
+    if (!this.connected || !this.token) {
+      this.clearSession();
+      throw new Error('La autorización caducó. Vuelve a conectar Google Photos.');
+    }
+    return `Bearer ${this.token.accessToken}`;
+  }
+
+  private async mediaRequest(url: string): Promise<Response> {
+    const response = await fetch(url, {
+      headers: { Authorization: this.authorization() }, signal: this.requests.signal,
     });
+    if (response.status === 401) {
+      this.clearSession();
+      throw new Error('La autorización caducó. Vuelve a conectar Google Photos.');
+    }
+    if (!response.ok) throw new Error(`El archivo ya no está disponible (${response.status}). Crea otra selección.`);
+    return response;
+  }
+
+  private async request<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+    const response = await fetch(`${PICKER_ENDPOINT}${path}`, {
+      ...init, signal: this.requests.signal,
+      headers: { Authorization: this.authorization(), 'Content-Type': 'application/json', ...init.headers },
+    });
+    if (response.status === 401) {
+      this.clearSession();
+      throw new Error('La autorización caducó. Vuelve a conectar Google Photos.');
+    }
+    if (response.status === 204) return {} as T;
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error?.message ?? `Error de Google Photos (${response.status}).`);
+    if (!response.ok) throw new Error(response.status === 403
+      ? 'Google denegó el acceso. Habilita Google Photos Picker API y comprueba los permisos y usuarios de prueba.'
+      : data.error?.message ?? `Error de Google Photos (${response.status}).`);
     return data as T;
   }
 
@@ -165,79 +313,25 @@ export class GooglePhotosPicker {
     do {
       const query = new URLSearchParams({ sessionId, pageSize: '100' });
       if (nextPageToken) query.set('pageToken', nextPageToken);
-      const page = await this.request<{ mediaItems?: RawMediaItem[]; nextPageToken?: string }>(
-        `/mediaItems?${query}`,
-      );
-      items.push(...(page.mediaItems ?? []).map(normalizeMediaItem));
+      const page = await this.request<{ mediaItems?: RawMediaItem[]; nextPageToken?: string }>(`/mediaItems?${query}`);
+      items.push(...(page.mediaItems ?? []).map(item => ({
+        id: item.id, type: item.type, createTime: item.createTime,
+        baseUrl: item.mediaFile?.baseUrl ?? '',
+        filename: item.mediaFile?.filename ?? `photo-${item.id}`,
+        mimeType: item.mediaFile?.mimeType ?? 'application/octet-stream',
+        metadata: item.mediaFile?.mediaFileMetadata ?? {},
+      })));
       nextPageToken = page.nextPageToken ?? '';
     } while (nextPageToken);
     return items;
   }
 }
 
-function normalizeMediaItem(item: RawMediaItem): PickerMediaItem {
-  const metadata = item.mediaFile?.mediaFileMetadata ?? item.metadata ?? {};
-  const media = item.mediaFile;
-  return {
-    id: item.id,
-    type: item.type,
-    createTime: item.createTime,
-    baseUrl: media?.baseUrl ?? item.baseUrl ?? '',
-    filename: media?.filename ?? item.filename ?? `photo-${item.id}`,
-    mimeType: media?.mimeType ?? item.mimeType ?? 'application/octet-stream',
-    metadata,
-  };
-}
-
-function waitForCode(popup: Window, state: string, redirectUri: string): Promise<string> {
+function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    const origin = new URL(redirectUri).origin;
-    const closeCheck = window.setInterval(() => {
-      if (popup.closed) {
-        cleanup();
-        reject(new Error('Se cerró la autorización antes de completar.'));
-      }
-    }, 500);
-    const timeout = window.setTimeout(() => {
-      cleanup();
-      reject(new Error('La autorización tardó demasiado. Inténtalo de nuevo.'));
-    }, 180_000);
-    const listener = (event: MessageEvent) => {
-      if (event.origin !== origin || event.source !== popup || event.data?.type !== 'photos-oauth-callback') return;
-      if (event.data.state !== state) return rejectOnce(new Error('La respuesta OAuth no coincide con la solicitud.'));
-      if (event.data.error) return rejectOnce(new Error(`Google rechazó la autorización: ${event.data.error}.`));
-      if (!event.data.code) return rejectOnce(new Error('Google no devolvió un código de autorización.'));
-      cleanup();
-      resolve(event.data.code);
-    };
-    const rejectOnce = (error: Error) => { cleanup(); reject(error); };
-    const cleanup = () => {
-      clearInterval(closeCheck);
-      clearTimeout(timeout);
-      window.removeEventListener('message', listener);
-      try { popup.close(); } catch { /* closing is best-effort */ }
-    };
-    window.addEventListener('message', listener);
+    const cancel = () => { clearTimeout(timer); reject(new Error('Selección cancelada.')); };
+    const timer = setTimeout(() => { signal.removeEventListener('abort', cancel); resolve(); }, Math.max(0, ms));
+    if (signal.aborted) cancel();
+    else signal.addEventListener('abort', cancel, { once: true });
   });
-}
-
-export function handleOAuthCallback(): boolean {
-  const params = new URLSearchParams(location.search);
-  const code = params.get('code');
-  const error = params.get('error');
-  const state = params.get('state');
-  if (!code && !error) return false;
-  if (window.opener && (code || error)) {
-    window.opener.postMessage({
-      type: 'photos-oauth-callback', code, error, state,
-    }, location.origin);
-    history.replaceState(null, '', `${import.meta.env.BASE_URL}`);
-    window.close();
-    return true;
-  }
-  return false;
-}
-
-function safeFilename(value: string): string {
-  return value.replace(/[^a-zA-Z0-9._-]/g, '_');
 }
