@@ -33,7 +33,7 @@ function drawCover(ctx: CanvasRenderingContext2D, image: HTMLImageElement, memor
   ctx.fillStyle = '#ef4b35';
   ctx.fillRect(72, 96, 180, 13);
   text(ctx, formatDate(memory.date).toUpperCase(), 72, 150, 25, '#efece4', '500 25px "DM Mono", monospace');
-  text(ctx, memory.title.toUpperCase(), 72, 1040, 110, '#efece4', '600 110px Oswald, sans-serif', 9, 920);
+  text(ctx, memory.title.toUpperCase(), 72, 1040, 110, '#efece4', '600 110px Oswald, sans-serif', 920, 0);
   text(ctx, '01 / 03', 72, 1210, 24, '#efece4', '400 24px "DM Mono", monospace');
   brand(ctx, 1210);
 }
@@ -66,9 +66,9 @@ function wrapText(ctx: CanvasRenderingContext2D, value: string, _x: number, _y: 
   return lines;
 }
 
-function brand(ctx: CanvasRenderingContext2D, y: number): void {
+function brand(ctx: CanvasRenderingContext2D, y: number, color = '#ef4b35'): void {
   ctx.textAlign = 'right';
-  text(ctx, `${site.title.toUpperCase()} · ${site.names.toUpperCase()}`, 1008, y, 24, '#ef4b35', '500 21px "DM Mono", monospace', 600, 2);
+  text(ctx, `${site.title.toUpperCase()} · ${site.names.toUpperCase()}`, 1008, y, 24, color, '500 21px "DM Mono", monospace', 600, 2);
   ctx.textAlign = 'left';
 }
 
@@ -97,7 +97,7 @@ function drawLink(canvas: HTMLCanvasElement, memory: Memory): void {
   text(ctx, 'LEER ESTA MEMORIA', 72, 850, 30, '#0a0909', '500 26px "DM Mono", monospace');
   text(ctx, memoryUrl(memory), 72, 925, 38, '#0a0909', '400 25px "DM Mono", monospace', 900, 0);
   text(ctx, '03 / 03', 72, 1210, 24, '#0a0909', '500 24px "DM Mono", monospace');
-  brand(ctx, 1210);
+  brand(ctx, 1210, '#0a0909');
 }
 
 async function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {

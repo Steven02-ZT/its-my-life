@@ -1,1 +1,1 @@
-{"name":"It’s My Life — Alv + Sofía","short_name":"It’s My Life","start_url":"/its-my-life/","display":"standalone","background_color":"#0a0909","theme_color":"#0a0909","icons":[{"src":"/its-my-life/favicon.svg","sizes":"any","type":"image/svg+xml"}]}
+{"name":"It’s My Life — Alv + Sofía","short_name":"It’s My Life","start_url":"./","scope":"./","display":"standalone","background_color":"#0a0909","theme_color":"#0a0909","icons":[{"src":"favicon.svg","sizes":"any","type":"image/svg+xml"}]}
