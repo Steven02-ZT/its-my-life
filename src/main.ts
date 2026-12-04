@@ -1,5 +1,5 @@
 import './styles.css';
-import { chapters, memories, site } from './data/memories';
+import { chapters, hasRepositoryPictures, memories, site } from './data/memories';
 import type { Memory } from './data/memories';
 import { LifeAudio } from './music';
 import { daysTogether, escapeHtml, formatDate, memoryUrl } from './utils';
@@ -48,7 +48,7 @@ const app: HTMLDivElement = appElement;
       <main id="main">${content}</main>
       <footer class="site-footer">
         <a class="wordmark" href="#top"><strong>IT’S MY LIFE<span class="brand-star" aria-hidden="true">★</span></strong><span>Una historia, todavía escribiéndose.</span></a>
-        <p>© ${new Date().getFullYear()} ${site.names}<br><span>Archivo de demostración · Fotos e historias de muestra.</span></p>
+        <p>© ${new Date().getFullYear()} ${site.names}<br><span>${hasRepositoryPictures ? 'Fotos del archivo en GitHub.' : 'Archivo de demostración · Fotos e historias de muestra.'}</span></p>
         <a href="#admin">Entrar al backstage</a>
       </footer>`;
   }
@@ -73,7 +73,7 @@ const app: HTMLDivElement = appElement;
           </div>
         </div>
         <p class="hero__side">Una vida. Nuestro propio soundtrack.</p>
-        <p class="hero-footnote">${site.names} <span>★</span> Contenido de muestra</p>
+        <p class="hero-footnote">${site.names} <span>★</span> ${hasRepositoryPictures ? 'Archivo real desde GitHub' : 'Contenido de muestra'}</p>
       </section>
       <div class="marquee" aria-hidden="true"><div>LONG LIVE THE MEMORIES ★ AMOR SIN GUION ★ ROCK N’ ROLL PARA DOS ★ &nbsp; LONG LIVE THE MEMORIES ★ AMOR SIN GUION ★ ROCK N’ ROLL PARA DOS ★ &nbsp;</div></div>
       <section class="manifesto section-pad reveal">
@@ -82,7 +82,7 @@ const app: HTMLDivElement = appElement;
         <p>Esto empezó con una foto. Después vino otra, y otra. Sin saberlo, estábamos construyendo un lugar al que volver.</p>
       </section>
       <section class="counter-block reveal" aria-label="Días juntos">
-        <p>Desde la primera memoria de muestra</p>
+        <p>Desde ${hasRepositoryPictures ? 'la primera foto del archivo' : 'la primera memoria de muestra'}</p>
         <strong data-counter="${daysTogether(memories)}">${daysTogether(memories).toLocaleString('es')}</strong>
         <span>días eligiéndonos</span>
       </section>
@@ -150,7 +150,7 @@ const app: HTMLDivElement = appElement;
             <button class="button button--outline" type="button" data-action="carousel" data-memory="${memory.id}">Crear carrusel 4:5</button>
             <button class="button button--text" type="button" data-action="share" data-url="${memoryUrl(memory)}">Copiar enlace</button>
           </div>
-          <p class="demo-note">✳ Esta memoria contiene datos demostrativos y forma parte del archivo de muestra.</p>
+          ${memory.demo ? '<p class="demo-note">✳ Esta memoria contiene datos demostrativos y forma parte del archivo de muestra.</p>' : '<p class="demo-note">✳ Esta memoria viene del archivo de fotos del repositorio.</p>'}
         </div>
         <a class="next-memory" href="#memory/${next.id}"><span>Siguiente memoria</span><strong>${escapeHtml(next.title)}</strong></a>
       </article>

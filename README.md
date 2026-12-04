@@ -4,6 +4,19 @@ Archivo de pareja con estética de rock clásico y grunge. El álbum privado usa
 
 Sitio: https://its-my-life-luv.netlify.app/
 
+## Fotos públicas desde GitHub
+
+La portada, timeline, mosaico, capítulos, contador y carruseles pueden usar fotos
+versionadas directamente en este repositorio. Crea carpetas mensuales dentro de
+`pictures/`, por ejemplo `pictures/2026/12/` (también se acepta
+`pictures/2026-12/`), y sube ahí JPG, JPEG, PNG, WebP, AVIF o GIF.
+
+No hace falta modificar componentes ni módulos TypeScript. El build detecta las
+imágenes al volver a desplegar. Para reemplazar los demos basta con agregar la
+primera foto válida. Opcionalmente, una foto puede tener un JSON del mismo
+nombre con título, fecha, caption, ubicación, alt y capítulo. Hay una plantilla y
+los detalles completos en [`pictures/README.md`](pictures/README.md).
+
 ## Configurar Google y Netlify
 
 Puedes reutilizar el proyecto **Somos Burros** y su cliente OAuth de tipo **Aplicación web**.

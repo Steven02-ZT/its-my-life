@@ -2,6 +2,8 @@
  * DEMO DATA — replace this module with your own memories.
  * Dates use YYYY-MM-DD and images should live in /public/images.
  */
+import { pictureMemories } from './pictures';
+
 export type Chapter = 'inicio' | 'carreteras' | 'hogar' | 'después';
 
 export interface Memory {
@@ -13,7 +15,7 @@ export interface Memory {
   image: string;
   alt: string;
   location: string;
-  demo: true;
+  demo: boolean;
 }
 
 export const site = {
@@ -31,7 +33,7 @@ export const chapters: { id: Chapter; index: string; title: string; note: string
   { id: 'después', index: '04', title: 'Lo que sigue', note: 'Todo por vivir, sin bajar el volumen.' },
 ];
 
-export const memories: Memory[] = [
+export const demoMemories: Memory[] = [
   {
     id: 'luz-de-entrada',
     title: 'La primera luz',
@@ -88,6 +90,9 @@ export const memories: Memory[] = [
     demo: true,
   },
 ];
+
+export const hasRepositoryPictures = pictureMemories.length > 0;
+export const memories: Memory[] = hasRepositoryPictures ? pictureMemories : demoMemories;
 
 export const earliestMemory = (items: Memory[] = memories) =>
   [...items].sort((a, b) => a.date.localeCompare(b.date))[0];
