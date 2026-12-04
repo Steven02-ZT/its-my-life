@@ -150,11 +150,14 @@ const icons = {
  * A video with its own controls and caption ("pie de nota"). effects.ts plays it
  * muted when it scrolls into view and pauses it when it leaves.
  */
+/** Without a real poster the browser shows the video's own first frame. */
+const posterAttr = (memory: Memory) => memory.image.startsWith('data:') ? '' : ` poster="${escapeHtml(memory.image)}"`;
+
 function player(memory: Memory, index: number, total: number, variant: 'cine' | 'reel'): string {
   const title = escapeHtml(memory.title);
   return `<figure class="player player--${variant}" data-player>
       <div class="player__screen">
-        <video src="${escapeHtml(memory.video!)}" poster="${escapeHtml(memory.image)}" muted playsinline loop preload="metadata"${
+        <video src="${escapeHtml(memory.video!)}"${posterAttr(memory)} muted playsinline loop preload="metadata"${
           memory.width && memory.height ? ` width="${memory.width}" height="${memory.height}"` : ''} aria-label="${title}"></video>
         <button class="player__big" type="button" data-player-toggle tabindex="-1" aria-hidden="true">${icons.play}</button>
       </div>
@@ -183,7 +186,7 @@ function photoStrip(photos: Memory[]): string {
 function cine(edition: Edition): string {
   const videos = edition.items.filter(item => item.video), photos = edition.items.filter(item => !item.video);
   if (!videos.length) return mosaico(edition);
-  const list = videos.map(memory => ({ src: memory.video, poster: memory.image, title: memory.title, duration: clock(memory.duration), date: formatDate(memory.date, 'short') }));
+  const list = videos.map(memory => ({ src: memory.video, poster: memory.image.startsWith('data:') ? '' : memory.image, title: memory.title, duration: clock(memory.duration), date: formatDate(memory.date, 'short') }));
   return `${head(edition, 'ed-head--split')}
     <div class="cine${videos.length > 1 ? ' cine--list' : ''}" data-cine data-videos="${escapeHtml(JSON.stringify(list))}">
       ${player(videos[0], 0, videos.length, 'cine')}

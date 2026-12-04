@@ -57,7 +57,7 @@ function isPhoto(value: unknown): value is UploadedPhoto {
     && (!('height' in value) || (typeof value.height === 'number' && value.height > 0))
     && (!('sectionId' in value) || value.sectionId === undefined || sectionId(value.sectionId))
     && (!('kind' in value) || value.kind === undefined || value.kind === 'video')
-    && (!('poster' in value) || value.poster === undefined || value.poster === `/api/uploads/poster/${id}`)
+    && (!('poster' in value) || value.poster === undefined || value.poster === false || value.poster === `/api/uploads/poster/${id}`)
     && (!('duration' in value) || value.duration === undefined || (typeof value.duration === 'number' && value.duration > 0));
 }
 
@@ -89,12 +89,13 @@ export async function fetchGallery(signal?: AbortSignal): Promise<Gallery> {
     && (response.status === 404 || (response.ok && contentType.includes('text/html')))) return { photos: [], sections: [] };
   if (!response.ok || !json) throw new Error('No pudimos cargar las fotos de Backstage.');
   const gallery: unknown = await response.json();
-  if (!gallery || typeof gallery !== 'object' || !('photos' in gallery)
-    || !Array.isArray(gallery.photos) || !gallery.photos.every(isPhoto)) {
+  if (!gallery || typeof gallery !== 'object' || !('photos' in gallery) || !Array.isArray(gallery.photos)) {
     throw new Error('Backstage devolvió un álbum no válido.');
   }
+  // One odd entry only hides itself: it must never take the whole album down.
+  const photos = gallery.photos.filter(isPhoto);
   const sections = 'sections' in gallery && Array.isArray(gallery.sections) ? gallery.sections.filter(isSection).map(withFilter) : [];
-  return { photos: gallery.photos, sections };
+  return { photos, sections };
 }
 
 /** Kept for callers that only need the photo list. */
@@ -112,7 +113,7 @@ export function archiveMemories(base: Memory[], photos: UploadedPhoto[], section
       date: photo.date,
       caption: section?.text || 'Una foto de nuestro álbum, publicada desde Backstage.',
       chapter: 'después',
-      image: photo.kind === 'video' ? photo.poster ?? videoPlaceholder : photo.url,
+      image: photo.kind === 'video' ? photo.poster || videoPlaceholder : photo.url,
       ...(photo.kind === 'video' ? { video: photo.url, ...(photo.duration ? { duration: photo.duration } : {}) } : {}),
       alt: section ? `${section.title}: ${photo.title}` : photo.title,
       location: section?.location || 'Nuestro álbum',

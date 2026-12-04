@@ -76,9 +76,14 @@ export async function uploadVideoPart(request: Request, id: string, index: numbe
   return { ok: true, part: index, parts: upload.parts };
 }
 
+/** Sets the poster of a video being uploaded, or of one already in the album that has none. */
 export async function uploadVideoPoster(request: Request, id: string) {
   await requireUploadSession(request, true);
-  const upload = await pending(id);
+  validId(id);
+  const upload = await getJSON<PendingVideo>(pendingKey(id));
+  const album = upload ? undefined : await getJSON<ManualAlbum>(albumKey);
+  const video = album?.photos.find(item => item.id === id && item.kind === 'video');
+  if (!upload && !video) throw new HttpError(404, 'Ese video no existe.');
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (!bytes.byteLength || bytes.byteLength > maxPosterBytes) throw new HttpError(400, 'Portada de video no válida.');
   const jpeg = await sharp(bytes, { failOn: 'error' }).rotate()
@@ -86,8 +91,14 @@ export async function uploadVideoPoster(request: Request, id: string) {
     .jpeg({ quality: 84, mozjpeg: true }).toBuffer()
     .catch(() => { throw new HttpError(400, 'Portada de video no válida.'); });
   await setBytes(posterKey(id), jpeg, 'image/jpeg');
-  upload.poster = true;
-  await setJSON(pendingKey(id), upload);
+  if (upload) {
+    upload.poster = true;
+    await setJSON(pendingKey(id), upload);
+  } else if (album && video) {
+    video.poster = true;
+    album.updatedAt = new Date().toISOString();
+    await setJSON(albumKey, album);
+  }
   return { ok: true };
 }
 

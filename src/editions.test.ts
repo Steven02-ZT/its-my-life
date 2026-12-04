@@ -102,12 +102,18 @@ describe('public gallery', () => {
   });
 
   it.each([{ url: 'https://other.example/photo' }, { date: '2026-02-31' }, { sectionId: '../x' }])(
-    'rejects malformed server data: %o',
+    'drops malformed entries without hiding the rest: %o',
     async invalid => {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ photos: [{ ...photo, ...invalid }] })));
-      await expect(fetchManualPhotos()).rejects.toThrow('álbum no válido');
+      const other = { ...photo, id: 'b'.repeat(64), url: `/api/uploads/media/${'b'.repeat(64)}` };
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ photos: [{ ...photo, ...invalid }, other] })));
+      await expect(fetchManualPhotos()).resolves.toEqual([other]);
     },
   );
+
+  it('rejects a response that is not an album', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ photos: 'nope' })));
+    await expect(fetchManualPhotos()).rejects.toThrow('álbum no válido');
+  });
 });
 
 describe('upload batching', () => {
@@ -128,10 +134,13 @@ describe('videos', () => {
     const video = { ...clip(7), poster: `/api/uploads/poster/${'7'.repeat(64)}` };
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(Response.json({ photos: [video], sections: [section] }))
-      .mockResolvedValueOnce(Response.json({ photos: [{ ...clip(8), poster: 'https://evil.test/x.jpg' }], sections: [section] })));
+      .mockResolvedValueOnce(Response.json({ photos: [{ ...clip(8), poster: 'https://evil.test/x.jpg' }, { ...clip(9), poster: false }], sections: [section] })));
     const gallery = await fetchGallery();
     expect(gallery.photos).toEqual([video]);
-    await expect(fetchGallery()).rejects.toThrow('no válido');
+    // A foreign poster is dropped; a video without a poster still shows, with the placeholder.
+    const second = await fetchGallery();
+    expect(second.photos.map(item => item.id)).toEqual([clip(9).id]);
+    expect(archiveMemories([], second.photos, second.sections)[0].image).toMatch(/^data:image\/svg/);
     const [memory] = archiveMemories([], gallery.photos, gallery.sections);
     expect(memory).toMatchObject({ video: video.url, image: video.poster, duration: 12 });
   });

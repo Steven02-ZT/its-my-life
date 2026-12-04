@@ -103,11 +103,20 @@ describe('video uploads', () => {
     expect(anonymous.status).toBe(401);
   });
 
-  it('removes a section with its videos', async () => {
+  it('adds a poster later and removes a section with its videos', async () => {
     const { section } = await (await post('/sections', JSON.stringify({ title: 'Concierto', date: '2026-11-27' }))).json();
     const { id } = await (await post('/videos', JSON.stringify({ section: section.id, name: 'a.webm', type: 'video/webm', size: 10 }))).json();
     await post(`/videos/${id}/part/0`, new Uint8Array(10), false);
     await post(`/videos/${id}/finish`, '{}');
+    // Uploaded without a poster: the gallery must not send `poster: false`, and one can be added later.
+    const listed = (await (await call('/gallery')).json()).photos[0];
+    expect('poster' in listed).toBe(false);
+    const poster = await sharp({ create: { width: 32, height: 18, channels: 3, background: '#123' } }).jpeg().toBuffer();
+    expect((await post(`/videos/${id}/poster`, poster, false)).status).toBe(200);
+    expect((await (await call('/gallery')).json()).photos[0].poster).toBe(`/api/uploads/poster/${id}`);
+    expect((await call(`/poster/${id}`)).status).toBe(200);
+    expect((await post(`/videos/${'f'.repeat(64)}/poster`, poster, false)).status).toBe(404);
+
     const removed = await (await post(`/sections/${section.id}/delete`, '{}')).json();
     expect(removed.removed).toBe(1);
     expect([...fixtures.entries.keys()].some(key => key.startsWith('public/videos/'))).toBe(false);

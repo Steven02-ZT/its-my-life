@@ -36,9 +36,12 @@ function videoType(file: File): string | undefined {
   return videoMime[/\.(\w+)$/.exec(file.name)?.[1].toLowerCase() ?? ''];
 }
 
-/** Reads a video's size and length and grabs a poster frame, all in the browser. */
-function probeVideo(item: Picked): Promise<void> {
+interface Snapshot { width?: number; height?: number; duration?: number; poster?: Blob; unplayable?: boolean }
+
+/** Opens a video (a local file or one already uploaded) and grabs its size, length and a frame, all in the browser. */
+export function snapshotVideo(url: string): Promise<Snapshot> {
   return new Promise(resolve => {
+    const result: Snapshot = {};
     const video = document.createElement('video');
     let finished = false;
     const done = () => {
@@ -47,36 +50,42 @@ function probeVideo(item: Picked): Promise<void> {
       window.clearTimeout(timer);
       video.removeAttribute('src');
       video.load();
-      resolve();
+      resolve(result);
     };
-    const timer = window.setTimeout(done, 15_000);
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = 'auto';
-    video.onloadedmetadata = () => {
-      item.width = video.videoWidth || undefined;
-      item.height = video.videoHeight || undefined;
-      item.duration = Number.isFinite(video.duration) ? video.duration : undefined;
-      video.currentTime = Math.min(1, (item.duration ?? 3) / 3);
-    };
-    video.onseeked = () => {
+    const grab = () => {
+      if (finished || video.readyState < 2 || !video.videoWidth) { done(); return; }
       const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight, 1));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
       canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
       try {
         canvas.getContext('2d')!.drawImage(video, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(blob => {
-          if (blob) { item.poster = blob; item.posterUrl = URL.createObjectURL(blob); }
-          done();
-        }, 'image/jpeg', .82);
+        canvas.toBlob(blob => { if (blob) result.poster = blob; done(); }, 'image/jpeg', .82);
       } catch {
         done();
       }
     };
-    video.onerror = () => { item.unplayable = true; done(); };
-    video.src = item.url;
+    // If seeking never finishes, use whatever frame is already loaded.
+    const timer = window.setTimeout(grab, 15_000);
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.onloadedmetadata = () => {
+      result.width = video.videoWidth || undefined;
+      result.height = video.videoHeight || undefined;
+      result.duration = Number.isFinite(video.duration) ? video.duration : undefined;
+      video.currentTime = Math.min(1, (result.duration ?? 3) / 3);
+    };
+    video.onseeked = grab;
+    video.onerror = () => { result.unplayable = true; done(); };
+    video.src = url;
   });
+}
+
+async function probeVideo(item: Picked): Promise<void> {
+  const { poster, ...info } = await snapshotVideo(item.url);
+  Object.assign(item, info);
+  if (poster) { item.poster = poster; item.posterUrl = URL.createObjectURL(poster); }
 }
 
 const forget = (item: Picked) => {
@@ -367,6 +376,23 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
     options.onGallery(gallery);
     renderSections();
     renderLoose();
+    void fillPosters();
+  }
+
+  /** Videos that arrived without a poster get one from their own frames, in the background. */
+  const posterTried = new Set<string>();
+  async function fillPosters(): Promise<void> {
+    if (!status?.authenticated) return;
+    const missing = gallery.photos.filter(photo => photo.kind === 'video' && !photo.poster && !posterTried.has(photo.id));
+    let added = 0;
+    for (const video of missing) {
+      posterTried.add(video.id);
+      if (signal.aborted) return;
+      const { poster } = await snapshotVideo(video.url);
+      if (!poster) continue;
+      await sendPart(`/videos/${video.id}/poster`, poster, 'image/jpeg').then(() => { added++; }, () => undefined);
+    }
+    if (added && !signal.aborted) await refreshGallery().catch(() => undefined);
   }
 
   function setBusy(value: boolean): void {

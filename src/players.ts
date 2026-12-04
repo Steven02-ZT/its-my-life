@@ -99,7 +99,7 @@ export function mountPlayers(root: ParentNode, signal: AbortSignal): void {
       cine.querySelectorAll('[data-cine-go]').forEach(other => {
         if (other === button) other.setAttribute('aria-current', 'true'); else other.removeAttribute('aria-current');
       });
-      player.video.poster = item.poster;
+      if (item.poster) player.video.poster = item.poster; else player.video.removeAttribute('poster');
       player.video.src = item.src;
       player.figure.classList.remove('is-broken');
       player.figure.querySelector('[data-player-note]')!.textContent = item.title;

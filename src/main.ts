@@ -147,7 +147,7 @@ const monthOnly = new Intl.DateTimeFormat('es', { month: 'short' });
     app.innerHTML = chrome(`
       <article class="photo-page${edition?.filter ? ` has-fx" style="--filter: ${escapeHtml(edition.filter)}` : ''}" data-palette="${edition?.palette ?? 'sangre'}">
         <figure class="photo-page__media">${memory.video
-          ? `<video src="${escapeHtml(memory.video)}" poster="${escapeHtml(memory.image)}" controls playsinline preload="metadata" aria-label="${escapeHtml(memory.alt)}"></video>`
+          ? `<video src="${escapeHtml(memory.video)}" ${memory.image.startsWith('data:') ? '' : ` poster="${escapeHtml(memory.image)}"`} controls playsinline preload="metadata" aria-label="${escapeHtml(memory.alt)}"></video>`
           : `<img src="${escapeHtml(memory.image)}" alt="${escapeHtml(memory.alt)}">`}</figure>
         <div class="photo-page__copy">
           <a class="label back-link" href="#${edition?.id ?? 'ediciones'}">← ${edition ? `Nº${pad(edition.number)} ${escapeHtml(edition.title)}` : 'Volver a las ediciones'}</a>
