@@ -12,6 +12,11 @@ export const templateInfo: Record<TemplateId, { name: string; line: string }> = 
   gira: { name: 'Gira', line: 'Carrusel horizontal que se arrastra, ideal para series largas.' },
   desintegracion: { name: 'Desintegración', line: 'Cada foto se rompe en fragmentos y revela la siguiente.' },
   muro: { name: 'Muro', line: 'Todas las fotos de fondo en mosaico y tus textos encima, a lo grande.' },
+  carretera: { name: 'Carretera', line: 'Bajas la página y manejas de noche entre tus fotos, como espectaculares.' },
+  esfera: { name: 'Esfera', line: 'Una bola de recuerdos que gira sobre el escenario, entre luces y humo.' },
+  polaroids: { name: 'Polaroids', line: 'Polaroids regadas en la mesa, con pie escrito a mano; se pueden mover.' },
+  zine: { name: 'Zine', line: 'Fanzine punk fotocopiado: recortes, cinta y el título en letras recortadas.' },
+  posters: { name: 'Pósters', line: 'Cada foto es un póster de concierto pegado en una pared de ladrillo.' },
   cine: { name: 'Cine', line: 'Un video en pantalla grande con pie de nota y lista si hay varios.' },
   reels: { name: 'Reels', line: 'Videos verticales en fila, cada uno con su sonido y su nota.' },
 };
@@ -30,6 +35,8 @@ export interface Edition {
   requested: RequestedTemplate;
   template: TemplateId;
   palette: Palette;
+  /** Drives the layout's dice rolls (tilts, scatter…); a remix changes it. */
+  seed: number;
   /** CSS filter for the section's photos; undefined keeps the palette's look. */
   filter?: string;
   items: Memory[];
@@ -70,6 +77,7 @@ export function templateWeights(count: number, portraitShare = 0, videos = 0, vi
   if (videos > 0) {
     return {
       portada: 0, mosaico: 0, gira: 0, desintegracion: 0, muro: 0,
+      carretera: 0, esfera: 0, polaroids: 0, zine: 0, posters: 0,
       cine: videos === 1 ? 6 : 3,
       reels: videos < 2 ? 0 : videoPortraitShare > .5 ? 6 : 2,
     };
@@ -80,6 +88,11 @@ export function templateWeights(count: number, portraitShare = 0, videos = 0, vi
     gira: count <= 2 ? 0 : count <= 4 ? 1 : 3 + (portraitShare > .5 ? 2 : 0),
     desintegracion: count <= 1 ? 3 : count <= 4 ? 3 : count <= 8 ? 2 : 1,
     muro: count <= 3 ? 0 : count <= 6 ? 1 : count <= 12 ? 3 : 4,
+    carretera: count <= 2 ? 0 : count <= 14 ? 3 : 1,
+    esfera: count <= 7 ? 0 : count <= 15 ? 1 : 3,
+    polaroids: count <= 2 ? 0 : count <= 12 ? 3 : 1,
+    zine: count <= 2 ? 0 : count <= 8 ? 3 : 1,
+    posters: count <= 1 ? 0 : count <= 9 ? 3 : 2,
     cine: 0,
     reels: 0,
   };
@@ -145,6 +158,7 @@ export function buildEditions(memories: Memory[], sections: Section[] = []): Edi
       requested: section.template,
       template: resolveTemplate(section.template, items, section.seed),
       palette: paletteFor(section.seed),
+      seed: section.seed,
       filter: filterCss(section.filter, section.filterAmount),
       items,
       source: 'section',
@@ -172,6 +186,7 @@ export function buildEditions(memories: Memory[], sections: Section[] = []): Edi
       requested: 'auto',
       template: resolveTemplate('auto', items, seed),
       palette: paletteFor(seed),
+      seed,
       items,
       source: 'month',
     });

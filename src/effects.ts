@@ -1,5 +1,6 @@
 import { mountIntro } from './intro';
 import { mountPlayers } from './players';
+import { mountRoad, mountSphere, mountTable } from './stages';
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const finePointer = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 const pad = (value: number) => String(value).padStart(2, '0');
@@ -52,6 +53,9 @@ export function mountEffects(root: ParentNode): () => void {
     every(() => { if (visible && !document.hidden && Date.now() - shatter.lastInteraction > 6_000) shatter.next(); }, 5_200);
   });
   root.querySelectorAll<HTMLElement>('[data-dates]').forEach(list => mountDatePreview(list, signal));
+  root.querySelectorAll<HTMLElement>('[data-road]').forEach(road => mountRoad(road, signal));
+  root.querySelectorAll<HTMLElement>('[data-sphere]').forEach(sphere => mountSphere(sphere, signal));
+  root.querySelectorAll<HTMLElement>('[data-table]').forEach(table => mountTable(table, signal));
   mountPlayers(root, signal);
 
   // Counters roll up the first time they are seen.

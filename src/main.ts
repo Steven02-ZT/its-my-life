@@ -1,4 +1,5 @@
 import './magazine.css';
+import './stages.css';
 import { memories as baseMemories, site } from './data/memories';
 import type { Memory } from './data/memories';
 import { LifeAudio } from './music';

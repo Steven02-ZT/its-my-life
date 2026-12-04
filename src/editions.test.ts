@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demoMemories } from './data/memories';
 import { archiveMemories, fetchGallery, fetchManualPhotos, type Section } from './manualGallery';
 import { buildEditions, resolveTemplate, templateWeights } from './editions';
-import { editionSection } from './templates';
+import { dealPolaroids, editionSection } from './templates';
 import { batches } from './backstage';
 
 const id = 'a'.repeat(64);
@@ -176,5 +176,65 @@ describe('videos', () => {
     const reels = { ...section, template: 'reels' as const };
     const [row] = buildEditions(archiveMemories([], [clip(1, true), clip(2, true)], [reels]), [reels]);
     expect(editionSection(row).match(/data-player>/g)).toHaveLength(2);
+  });
+  describe('rock layouts', () => {
+    const render = (template: Section['template'], count: number, extra: Partial<Section> = {}) => {
+      const chosen = { ...section, ...extra, template };
+      const [edition] = buildEditions(archiveMemories([], Array.from({ length: count }, (_, n) => sectionPhoto(n + 1)), [chosen]), [chosen]);
+      return { edition, html: editionSection(edition) };
+    };
+
+    it('only offers them when there are enough photos, and never for videos', () => {
+      for (const template of ['carretera', 'esfera', 'polaroids', 'zine', 'posters'] as const) {
+        expect(templateWeights(1)[template]).toBe(0);
+        expect(templateWeights(20)[template]).toBeGreaterThan(0);
+        expect(templateWeights(6, 0, 2)[template]).toBe(0);
+      }
+      expect(templateWeights(6).esfera).toBe(0);
+    });
+
+    it('drives down the road past every photo to the title', () => {
+      const { html } = render('carretera', 5, { title: 'Ruta <66>' });
+      expect(html.match(/data-road-sign/g)).toHaveLength(5);
+      expect(html).toContain('style="--signs:5"');
+      expect(html).toContain('--z:-5400px');
+      expect(html).toContain('Ruta &lt;66&gt;');
+      expect(render('carretera', 20).html).toContain('<strong>+4</strong>');
+    });
+
+    it('covers the ball even with few photos, with the crowd and the ring', () => {
+      const { html, edition } = render('esfera', 3);
+      expect(html.match(/class="sphere__item"/g)).toHaveLength(60);
+      expect(html).toContain('class="sphere__crowd"');
+      expect(html).toContain(`ring-${edition.id}`);
+      expect(html).toContain('Ver las 3 fotos');
+    });
+
+    it('scatters the polaroids on the table, stable for a seed', () => {
+      const { html } = render('polaroids', 7);
+      expect(html.match(/data-polaroid/g)).toHaveLength(7);
+      expect(html).toContain('data-table-shuffle');
+      expect(dealPolaroids(7, 3, 3)).toEqual(dealPolaroids(7, 3, 3));
+      expect(dealPolaroids(7, 3, 3)).not.toEqual(dealPolaroids(7, 4, 3));
+      for (const spot of dealPolaroids(16, 9, 4)) {
+        expect(spot.x).toBeGreaterThan(0); expect(spot.x).toBeLessThan(100);
+        expect(spot.y).toBeGreaterThan(0); expect(spot.y).toBeLessThan(100);
+      }
+    });
+
+    it('cuts the zine title into letters and keeps it readable', () => {
+      const { html } = render('zine', 4, { title: 'Now or <never>', text: '' });
+      expect(html).toContain('aria-label="Now or &lt;never&gt;"');
+      expect(html.match(/class="zine__word"/g)).toHaveLength(3);
+      expect(html.match(/class="zine__cut /g)).toHaveLength(4);
+      expect(html).toContain('solo quiero vivir mientras estoy vivo');
+    });
+
+    it('pastes a poster per photo and fills the last row of the wall', () => {
+      const { html } = render('posters', 4);
+      expect(html.match(/class="poster poster--\d"/g)).toHaveLength(4);
+      expect(html.match(/poster--old-d/g)).toHaveLength(2);
+      expect(html.match(/poster--old-m/g)).toBeNull();
+    });
   });
 });

@@ -1,5 +1,5 @@
 import type { Memory } from './data/memories';
-import type { Edition } from './editions';
+import { seededRandom, type Edition } from './editions';
 import { escapeHtml, formatDate } from './utils';
 
 const pad = (value: number) => String(value).padStart(2, '0');
@@ -145,6 +145,194 @@ function muro(edition: Edition): string {
     </div>`;
 }
 
+/** "Ver las 5 fotos", "Ver los 3 videos", "Ver todo (2 videos · 3 fotos)". */
+function seeAll(items: Memory[]): string {
+  const videos = items.filter(item => item.video).length;
+  if (!videos) return `Ver las ${items.length} ${items.length === 1 ? 'foto' : 'fotos'}`;
+  if (videos === items.length) return `Ver ${videos === 1 ? 'el video' : `los ${videos} videos`}`;
+  return `Ver todo (${mediaCount(items)})`;
+}
+
+/** Link to the album when a layout only has room for the first `shown` items. */
+const more = (items: Memory[], shown: number, className: string) => items.length > shown
+  ? `<a class="${className}" href="#album"><strong>+${items.length - shown}</strong><span class="label">Ver álbum</span></a>` : '';
+
+/** Night drive: the page scroll moves the camera down a road lined with the photos. */
+function carretera(edition: Edition): string {
+  const items = edition.items.slice(0, 16), title = escapeHtml(edition.title);
+  return `<div class="road" data-road style="--signs:${items.length}">
+    <div class="road__stage">
+      <div class="road__sky" aria-hidden="true"><i></i></div>
+      <div class="road__world" data-road-world>
+        <div class="road__floor" aria-hidden="true"></div>
+        ${items.map((memory, index) => `<a class="road__sign" href="#memory/${memory.id}" data-road-sign
+          style="--side:${index % 2 ? 1 : -1};--z:${-(index + 1) * 900}px">${media(memory)}
+          <span class="road__plate"><strong>${escapeHtml(memory.title)}</strong><span class="label">${
+            memory.video ? `▶ ${clock(memory.duration)}` : formatDate(memory.date, 'short')}</span></span></a>`).join('')}
+        <div class="road__end" data-road-end style="--z:${-(items.length + 1) * 900}px">
+          <p class="label">Nº${pad(edition.number)} · Kilómetro final</p>
+          <h2 class="ed-title">${title}</h2>
+          ${edition.text ? `<p class="ed-dek">${escapeHtml(edition.text)}</p>` : ''}
+          <p class="label ed-meta">${meta(edition)}</p>
+        </div>
+      </div>
+      <div class="road__start" data-road-start>
+        <p class="ed-num" aria-hidden="true">Nº${pad(edition.number)}</p>
+        <p class="label ed-kicker"><span>${escapeHtml(edition.kicker)}</span></p>
+        <p class="road__title" aria-hidden="true">${title}</p>
+        <p class="label road__hint">Baja para manejar <span aria-hidden="true">↓</span></p>
+      </div>
+    </div>
+    ${more(edition.items, items.length, 'road__more')}
+  </div>`;
+}
+
+/** Raised fists and horns against the stage light, drawn from the section seed. */
+function crowd(seed: number): string {
+  const roll = seededRandom(seed ^ 0x9e3779b9);
+  let people = '', arms = '';
+  for (let x = -10; x < 1220; x += 30 + roll() * 22) {
+    const head = 128 + roll() * 22, size = 17 + roll() * 7;
+    people += `<ellipse cx="${x.toFixed(0)}" cy="${(head + size * 2.6).toFixed(0)}" rx="${(size * 2).toFixed(0)}" ry="${(size * 1.7).toFixed(0)}"/><circle cx="${x.toFixed(0)}" cy="${head.toFixed(0)}" r="${size.toFixed(0)}"/>`;
+    if (roll() > .62) {
+      const side = roll() > .5 ? 1 : -1, hx = x + side * (14 + roll() * 26), hy = 30 + roll() * 50, shoulder = head + size * 1.6;
+      arms += `<path d="M${(x + side * size).toFixed(0)} ${shoulder.toFixed(0)}L${hx.toFixed(0)} ${hy.toFixed(0)}"/>`;
+      if (roll() > .3) arms += `<path class="h" d="M${(hx - 5).toFixed(0)} ${hy.toFixed(0)}l-4 -22M${(hx + 5).toFixed(0)} ${hy.toFixed(0)}l4 -20"/><circle cx="${hx.toFixed(0)}" cy="${hy.toFixed(0)}" r="9"/>`;
+      else arms += `<rect class="phone" x="${(hx - 5).toFixed(0)}" y="${(hy - 20).toFixed(0)}" width="10" height="17" rx="2"/>`;
+    }
+  }
+  return `<svg class="sphere__crowd" viewBox="0 0 1200 210" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g>${people}</g><g class="sphere__arms">${arms}</g></svg>`;
+}
+
+/** A ball of photos hanging over the stage, with lights, haze, a crowd and a ring of lyrics. */
+function esfera(edition: Edition): string {
+  const items = edition.items, title = escapeHtml(edition.title);
+  // Always enough tiles to cover the ball, repeating photos if needed.
+  const count = Math.max(60, Math.min(items.length, 80));
+  const tiles = Array.from({ length: count }, (_, index) => items[index % items.length]);
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const ring = `IT’S MY LIFE ★ NOW OR NEVER ★ ${edition.title.toUpperCase()} ★ `;
+  return `<div class="sphere" data-sphere>
+    <p class="sphere__big" aria-hidden="true">${title}</p>
+    <div class="sphere__beams" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sphere__scene" aria-hidden="true">
+      <div class="sphere__ball" data-sphere-ball>${tiles.map((memory, index) => {
+        const lat = Math.asin(1 - index / (count - 1) * 2) * 180 / Math.PI, lon = index * golden * 180 / Math.PI % 360;
+        return `<a class="sphere__item" href="#memory/${memory.id}" tabindex="-1" draggable="false" style="--lon:${lon.toFixed(1)}deg;--lat:${lat.toFixed(1)}deg">${img(memory, ' draggable="false"')}</a>`;
+      }).join('')}</div>
+      <svg class="sphere__ring" viewBox="0 0 400 400"><defs><path id="ring-${edition.id}" d="M200 200m-180 0a180 180 0 1 1 360 0a180 180 0 1 1-360 0"/></defs>
+        <text><textPath href="#ring-${edition.id}" textLength="1120">${escapeHtml(ring.repeat(Math.max(1, Math.round(60 / ring.length))))}</textPath></text></svg>
+    </div>
+    <div class="sphere__fog" aria-hidden="true"></div>
+    ${crowd(edition.seed)}
+    <div class="sphere__copy reveal">
+      <p class="ed-num" aria-hidden="true">Nº${pad(edition.number)}</p>
+      <p class="label ed-kicker"><span>${escapeHtml(edition.kicker)}</span></p>
+      <h2 class="ed-title glitch" data-text="${title}">${title}</h2>
+      ${edition.text ? `<p class="ed-dek">${escapeHtml(edition.text)}</p>` : ''}
+      <p class="label ed-meta">${meta(edition)}</p>
+      <a class="button" href="#memory/${items[0].id}">${seeAll(items)} <span aria-hidden="true">→</span></a>
+    </div>
+    <p class="label sphere__hint" aria-hidden="true">Arrastra para girarla</p>
+  </div>`;
+}
+
+/** Spots for the polaroids, as percentages of the table: a loose grid with seeded jitter. */
+export function dealPolaroids(count: number, seed: number, columns: number): { x: number; y: number; tilt: number }[] {
+  const roll = seededRandom(seed), rows = Math.ceil(count / columns);
+  return Array.from({ length: count }, (_, index) => {
+    const column = index % columns, row = Math.floor(index / columns);
+    return {
+      x: (column + .5) / columns * 100 + (roll() * 10 - 5),
+      y: (row + .5) / rows * 100 + (roll() * 8 - 4),
+      tilt: roll() * 18 - 9,
+    };
+  });
+}
+
+function polaroids(edition: Edition): string {
+  const items = edition.items.slice(0, 16), title = escapeHtml(edition.title);
+  const spots = dealPolaroids(items.length, edition.seed, items.length > 9 ? 4 : 3);
+  return `<div class="table" data-table data-seed="${edition.seed}">
+    <div class="table__copy reveal">
+      <p class="ed-num" aria-hidden="true">Nº${pad(edition.number)}</p>
+      <p class="label ed-kicker"><span>${escapeHtml(edition.kicker)}</span></p>
+      <h2 class="ed-title">${title}</h2>
+      ${edition.text ? `<p class="ed-dek">${escapeHtml(edition.text)}</p>` : ''}
+      <p class="label ed-meta">${meta(edition)}</p>
+      <div class="table__actions">
+        <button class="button button--small" type="button" data-table-shuffle><span aria-hidden="true">⚄</span> Remezclar</button>
+        ${more(edition.items, items.length, 'table__more')}
+      </div>
+    </div>
+    <div class="table__top" data-table-top style="--rows:${Math.ceil(items.length / (items.length > 9 ? 4 : 3))}">
+      ${items.map((memory, index) => `<a class="polaroid" href="#memory/${memory.id}" draggable="false" data-polaroid
+        style="--x:${spots[index].x.toFixed(1)};--y:${spots[index].y.toFixed(1)};--tilt:${spots[index].tilt.toFixed(1)}deg">
+        ${media(memory, ' draggable="false"')}<span class="polaroid__note">${escapeHtml(memory.title)}</span>
+        ${memory.video ? `<span class="polaroid__play label" aria-hidden="true">▶ ${clock(memory.duration)}</span>` : ''}</a>`).join('')}
+    </div>
+  </div>`;
+}
+
+/** Torn paper edge for a cut-out, as a clip-path polygon. */
+function torn(roll: () => number): string {
+  const points = Array.from({ length: 20 }, (_, index) => {
+    const t = index / 20, edge = (1.5 + roll() * 3).toFixed(1), at = (value: number) => (value * 400).toFixed(1);
+    return t < .25 ? `${at(t)}% ${edge}%` : t < .5 ? `${100 - Number(edge)}% ${at(t - .25)}%`
+      : t < .75 ? `${(100 - Number(at(t - .5))).toFixed(1)}% ${100 - Number(edge)}%` : `${edge}% ${(100 - Number(at(t - .75))).toFixed(1)}%`;
+  });
+  return `polygon(${points.join(',')})`;
+}
+
+/** Photocopied fanzine: ransom-note title, torn cut-outs, tape and a typed quote. */
+function zine(edition: Edition): string {
+  const roll = seededRandom(edition.seed ^ 0x2545f491), items = edition.items.slice(0, 12);
+  const words = edition.title.toUpperCase().split(/\s+/).filter(Boolean).map(word => `<span class="zine__word">${[...word].map(letter =>
+    `<span style="--r:${(roll() * 14 - 7).toFixed(1)}deg" data-f="${Math.floor(roll() * 4)}">${escapeHtml(letter)}</span>`).join('')}</span>`).join(' ');
+  const sizes = ['l', 'm', 's', 'm', 'l', 's'];
+  const quote = edition.text || 'No quiero vivir para siempre… solo quiero vivir mientras estoy vivo.';
+  const cuts = items.map((memory, index) => `<a class="zine__cut zine__cut--${sizes[(index + Math.floor(roll() * 3)) % sizes.length]}" href="#memory/${memory.id}"
+      style="--r:${(roll() * 10 - 5).toFixed(1)}deg;--dy:${(roll() * 3 - 1).toFixed(2)}rem">
+      <span class="zine__paper" style="clip-path:${torn(roll)}">${media(memory)}</span><span class="zine__tape" aria-hidden="true" style="--t:${(roll() * 16 - 8).toFixed(0)}deg"></span>
+      ${index % 2 ? `<span class="zine__caption">${escapeHtml(memory.title.toUpperCase())}!!</span>` : ''}</a>`);
+  // The typed quote goes in among the photos, after the second cut.
+  cuts.splice(Math.min(2, cuts.length), 0, `<p class="zine__scrawl">${escapeHtml(quote)}</p>`);
+  return `<div class="zine">
+    <div class="zine__top">
+      <p class="zine__num">Nº${pad(edition.number)} · ${escapeHtml(edition.kicker)}</p>
+      <h2 class="zine__title" aria-label="${escapeHtml(edition.title)}"><span aria-hidden="true">${words}</span></h2>
+      <p class="zine__meta">${meta(edition)}</p>
+    </div>
+    <div class="zine__collage">${cuts.join('')}${more(edition.items, items.length, 'zine__more')}</div>
+  </div>`;
+}
+
+const posterLines = ['Entrada libre', 'Sold out', 'Una noche nada más', 'Ahora o nunca', 'Fecha extra', 'Sin reembolsos', 'Todas las edades'];
+
+/** Gig posters pasted on a brick wall, one per photo. */
+function posters(edition: Edition): string {
+  const roll = seededRandom(edition.seed ^ 0x68e31da4), items = edition.items.slice(0, 12);
+  return `${head(edition, 'ed-head--split')}
+    <div class="posters">${items.map((memory, index) => `<a class="poster poster--${index % 3}" href="#memory/${memory.id}" style="--r:${(roll() * 6 - 3).toFixed(1)}deg">
+      <span class="poster__photo">${media(memory)}</span>
+      <span class="poster__copy">
+        <span class="poster__band">${escapeHtml(memory.title)}</span>
+        <span class="poster__tour">It’s My Life · ${escapeHtml(edition.title)}</span>
+        <span class="poster__dates label">${[formatDate(memory.date, 'short'), edition.location, posterLines[Math.floor(roll() * posterLines.length)]].filter(Boolean).map(escapeHtml).join(' · ')}</span>
+      </span>
+      ${memory.video ? `<span class="poster__play label" aria-hidden="true">▶ ${clock(memory.duration)}</span>` : ''}
+    </a>`).join('')}${more(edition.items, items.length, 'posters__more')}${wallFill(items.length + Number(edition.items.length > items.length))}</div>`;
+}
+
+const oldPosters = ['Se busca baterista', 'No hay función', 'Ahora o nunca', 'Clases de guitarra', 'Cancelado'];
+
+/** Old torn posters that fill the last row of the wall: for 3 columns (desktop) and 2 (phone). */
+function wallFill(count: number): string {
+  const desktop = (3 - count % 3) % 3, phone = count % 2;
+  const old = (index: number, only: 'd' | 'm') => `<span class="poster poster--old poster--old-${only}" aria-hidden="true"><b>${oldPosters[(count + index) % oldPosters.length]}</b><i></i></span>`;
+  return [...Array.from({ length: desktop }, (_, index) => old(index, 'd')), ...Array.from({ length: phone }, (_, index) => old(index + 2, 'm'))].join('');
+}
+
 export const clock = (seconds = 0) => `${Math.floor(seconds / 60)}:${pad(Math.floor(seconds % 60))}`;
 
 const icons = {
@@ -218,7 +406,7 @@ function reels(edition: Edition): string {
     ${photoStrip(photos)}`;
 }
 
-const renderers = { portada, mosaico, gira, desintegracion, muro, cine, reels } as const;
+const renderers = { portada, mosaico, gira, desintegracion, muro, carretera, esfera, polaroids, zine, posters, cine, reels } as const;
 
 export function editionSection(edition: Edition): string {
   const fx = edition.filter ? ` has-fx" style="--filter: ${escapeHtml(edition.filter)}` : '';

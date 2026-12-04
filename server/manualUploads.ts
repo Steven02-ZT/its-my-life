@@ -38,7 +38,7 @@ export interface ManualPhoto {
 /** Every blob that belongs to a photo or video. */
 export const mediaKeys = (photo: ManualPhoto): string[] => photo.kind === 'video' ? videoKeys(photo) : [photo.key];
 
-export const sectionTemplates = ['portada', 'mosaico', 'gira', 'desintegracion', 'muro', 'cine', 'reels'] as const;
+export const sectionTemplates = ['portada', 'mosaico', 'gira', 'desintegracion', 'muro', 'carretera', 'esfera', 'polaroids', 'zine', 'posters', 'cine', 'reels'] as const;
 export type SectionTemplate = typeof sectionTemplates[number] | 'auto';
 
 /** A dated chapter ("nueva fecha") created from Backstage with its own layout. */

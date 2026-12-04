@@ -1,7 +1,7 @@
 import type { Memory } from './data/memories';
 import { defaultFilter, defaultFilterAmount, isPhotoFilter, type PhotoFilter } from './filters';
 
-export const templateIds = ['portada', 'mosaico', 'gira', 'desintegracion', 'muro', 'cine', 'reels'] as const;
+export const templateIds = ['portada', 'mosaico', 'gira', 'desintegracion', 'muro', 'carretera', 'esfera', 'polaroids', 'zine', 'posters', 'cine', 'reels'] as const;
 /** Layouts built around video players. */
 export const videoTemplates = ['cine', 'reels'] as const satisfies readonly TemplateId[];
 export type TemplateId = typeof templateIds[number];

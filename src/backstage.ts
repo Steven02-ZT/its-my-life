@@ -119,6 +119,11 @@ const thumbs: Record<TemplateId | 'auto', string> = {
   gira: '<i class="a"></i><i class="a"></i><i class="a"></i><i class="b"></i>',
   desintegracion: '<i class="a"></i>'.repeat(12),
   muro: '<i class="a"></i>'.repeat(12) + '<b aria-hidden="true"></b>',
+  carretera: '<i class="a"></i><i class="a"></i><i class="b"></i><i class="b"></i><s aria-hidden="true"></s>',
+  esfera: '<b aria-hidden="true"></b><s aria-hidden="true"></s>',
+  polaroids: '<i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i>',
+  zine: '<i class="a"></i><i class="b"></i><i class="c"></i><u aria-hidden="true">NOW!</u>',
+  posters: '<i class="a"></i><i class="b"></i><i class="c"></i><i class="a"></i><i class="b"></i><i class="c"></i>',
   cine: '<i class="a"></i><i class="b"></i><i class="b"></i><i class="b"></i><u aria-hidden="true">▶</u>',
   reels: '<i class="a"></i><i class="a"></i><i class="a"></i><u aria-hidden="true">▶</u>',
 };
