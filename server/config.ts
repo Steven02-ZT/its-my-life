@@ -25,9 +25,10 @@ export function uploadConfiguration() {
   const password = process.env.ALBUM_UPLOAD_PASSWORD ?? '';
   const secret = process.env.ALBUM_SECRET ?? '';
   const origin = (process.env.ALBUM_URL || process.env.URL || 'http://localhost:8888').replace(/\/$/, '');
+  const placeholder = /^(change)[_-]me$/i;
   const missing = [
-    !username || username === 'CHANGE_ME' ? 'ALBUM_UPLOAD_USERNAME' : '',
-    !password || password === 'CHANGE_ME' ? 'ALBUM_UPLOAD_PASSWORD' : '',
+    !username || placeholder.test(username) ? 'ALBUM_UPLOAD_USERNAME' : '',
+    !password || placeholder.test(password) ? 'ALBUM_UPLOAD_PASSWORD' : '',
     secret.length < 32 ? 'ALBUM_SECRET' : '',
   ].filter(Boolean);
   return { username, password, secret, origin, missing };
