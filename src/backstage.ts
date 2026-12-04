@@ -320,7 +320,7 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
           <label class="setlist__range" title="Intensidad del filtro"><span class="sr-only">Intensidad del filtro de ${escapeHtml(section.title)}</span>
             <input type="range" min="0" max="100" step="1" value="${section.filterAmount}" data-change="filterAmount" ${filterAdjustable(section.filter) ? '' : 'disabled'}>
             <output class="label">${section.filterAmount}%</output></label>
-          <button class="button button--small" type="button" data-click="remix" title="Nueva tirada de dados: cambia paleta y, en Auto, la plantilla">⚄ Remezclar</button>
+          <button class="button button--small" type="button" data-click="remix" title="Nueva tirada de dados: baraja el orden de las fotos, cambia la paleta y, en Auto, la plantilla">⚄ Remezclar</button>
           <label class="button button--small">+ Fotos / videos<input type="file" accept="${acceptMedia}" multiple data-change="add" hidden></label>
           <a class="button button--small" href="#ed-${section.id}">Ver</a>
           <button class="button button--small button--danger" type="button" data-click="delete-section">Borrar</button>
@@ -672,7 +672,7 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
       void run(async () => {
         await postJSON(`/sections/${id}`, { remix: true });
         await refreshGallery();
-        return 'Remezclada: nueva paleta y, en Auto, nueva plantilla.';
+        return 'Remezclada: fotos en otro orden, nueva paleta y, en Auto, nueva plantilla.';
       });
     } else if (action === 'delete-section' && id) {
       const section = gallery.sections.find(item => item.id === id);

@@ -6,6 +6,15 @@ const pad = (value: number) => String(value).padStart(2, '0');
 const img = (memory: Memory, extra = '', eager = false) =>
   `<img src="${escapeHtml(memory.image)}" alt="${escapeHtml(memory.alt)}" ${eager ? '' : 'loading="lazy"'} decoding="async"${
     memory.width && memory.height ? ` width="${memory.width}" height="${memory.height}"` : ''}${extra}>`;
+/**
+ * Like img(), but a video plays itself in place: muted, looping, only while on
+ * screen (see mountClips). It loads nothing until it is about to be seen.
+ */
+const media = (memory: Memory, extra = '') => memory.video
+  ? `<video data-clip src="${escapeHtml(memory.video)}"${memory.image.startsWith('data:') ? '' : ` poster="${escapeHtml(memory.image)}"`
+    } muted playsinline loop preload="none" disablepictureinpicture aria-label="${escapeHtml(memory.alt)}"${
+    memory.width && memory.height ? ` width="${memory.width}" height="${memory.height}"` : ''}${extra}></video>`
+  : img(memory, extra);
 
 /** "3 fotos", "1 video · 4 fotos"… */
 export function mediaCount(items: Pick<Memory, 'video'>[]): string {
@@ -36,7 +45,7 @@ function head(edition: Edition, variant = ''): string {
 
 function tile(memory: Memory, index: number): string {
   return `<a class="tile reveal" href="#memory/${memory.id}" style="--i:${index % 6}">
-    ${img(memory)}
+    ${media(memory)}
     <span class="tile__no" aria-hidden="true">${pad(index + 1)}</span>
     ${memory.video ? `<span class="tile__play label"><b aria-hidden="true">▶</b> ${clock(memory.duration)}<span class="sr-only"> de video</span></span>` : ''}
     <span class="tile__copy"><time class="label" datetime="${memory.date}">${formatDate(memory.date, 'short')}</time>
@@ -48,7 +57,7 @@ function portada(edition: Edition): string {
   const [lead, ...rest] = edition.items;
   const title = escapeHtml(edition.title);
   return `<div class="cover-story">
-      <a class="cover-story__photo" href="#memory/${lead.id}" aria-label="Ver ${escapeHtml(lead.title)}">${img(lead)}</a>
+      <a class="cover-story__photo" href="#memory/${lead.id}" aria-label="Ver ${escapeHtml(lead.title)}">${media(lead)}</a>
       <p class="cover-story__title" aria-hidden="true">${title}</p>
       <div class="cover-story__aside reveal">
         <p class="ed-num">Nº${pad(edition.number)}</p>
@@ -75,7 +84,7 @@ function gira(edition: Edition): string {
     <div class="carousel" data-carousel>
       <div class="carousel__track" tabindex="0" aria-label="Fotos de ${escapeHtml(edition.title)}, desliza horizontalmente">
         ${edition.items.map((memory, index) => `<figure class="carousel__slide">
-          <a href="#memory/${memory.id}" draggable="false">${img(memory, ' draggable="false"')}</a>
+          <a href="#memory/${memory.id}" draggable="false">${media(memory, ' draggable="false"')}</a>
           <figcaption><span class="label">${pad(index + 1)} — ${formatDate(memory.date, 'short')}</span>${escapeHtml(memory.title)}</figcaption>
         </figure>`).join('')}
       </div>

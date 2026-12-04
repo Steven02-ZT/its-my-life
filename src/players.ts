@@ -13,6 +13,7 @@ interface CineVideo { src: string; poster: string; title: string; duration: stri
  * has sound at a time. [data-cine] adds a playlist that swaps the main video.
  */
 export function mountPlayers(root: ParentNode, signal: AbortSignal): void {
+  mountClips(root, signal);
   const figures = [...root.querySelectorAll<HTMLElement>('[data-player]')];
   if (!figures.length) return;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -85,19 +86,20 @@ export function mountPlayers(root: ParentNode, signal: AbortSignal): void {
   players.forEach(player => observer.observe(player.figure));
   signal.addEventListener('abort', () => { observer.disconnect(); players.forEach(player => player.video.pause()); });
 
-  // Cine playlist: swap the main video in place.
+  // Cine playlist: swap the main video in place, and move on by itself when one ends.
   root.querySelectorAll<HTMLElement>('[data-cine]').forEach(cine => {
     const list = JSON.parse(cine.dataset.videos ?? '[]') as CineVideo[];
     const player = byFigure.get(cine.querySelector<HTMLElement>('[data-player]')!);
     if (!player || list.length < 2) return;
-    cine.addEventListener('click', event => {
-      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-cine-go]');
-      if (!button) return;
-      const index = Number(button.dataset.cineGo);
+    const buttons = [...cine.querySelectorAll<HTMLElement>('[data-cine-go]')];
+    let current = 0;
+    player.video.loop = false;
+    const go = (index: number, scroll: boolean) => {
       const item = list[index];
       if (!item) return;
-      cine.querySelectorAll('[data-cine-go]').forEach(other => {
-        if (other === button) other.setAttribute('aria-current', 'true'); else other.removeAttribute('aria-current');
+      current = index;
+      buttons.forEach(other => {
+        if (Number(other.dataset.cineGo) === index) other.setAttribute('aria-current', 'true'); else other.removeAttribute('aria-current');
       });
       if (item.poster) player.video.poster = item.poster; else player.video.removeAttribute('poster');
       player.video.src = item.src;
@@ -105,9 +107,41 @@ export function mountPlayers(root: ParentNode, signal: AbortSignal): void {
       player.figure.querySelector('[data-player-note]')!.textContent = item.title;
       player.figure.querySelector('.player__caption .label')!.textContent = `${String(index + 1).padStart(2, '0')} / ${String(list.length).padStart(2, '0')} — ${item.date}`;
       player.figure.querySelector<HTMLInputElement>('[data-player-seek]')!.setAttribute('aria-label', `Avance de ${item.title}`);
+      if (player.visible && !still && !player.userPaused) play(player);
+      if (scroll) player.figure.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+    };
+    cine.addEventListener('click', event => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-cine-go]');
+      if (!button) return;
       player.userPaused = false;
-      play(player);
-      player.figure.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+      player.visible = true;
+      go(Number(button.dataset.cineGo), true);
+    }, { signal });
+    // At the end of a video, the next one starts (and after the last, the first again).
+    player.video.addEventListener('ended', () => go((current + 1) % list.length, false), { signal });
+    // A broken video (e.g. HEVC outside Safari) should not stall the playlist.
+    let failures = 0;
+    player.video.addEventListener('playing', () => { failures = 0; }, { signal });
+    player.video.addEventListener('error', () => {
+      if (++failures >= list.length || !player.visible || player.userPaused) return;
+      window.setTimeout(() => { if (player.figure.classList.contains('is-broken')) go((current + 1) % list.length, false); }, 2500);
     }, { signal });
   });
+}
+
+/**
+ * Videos shown inside photo layouts (mosaico, portada, carrusel…): always muted,
+ * playing on their own while on screen and paused when they leave it.
+ */
+export function mountClips(root: ParentNode, signal: AbortSignal): void {
+  const clips = [...root.querySelectorAll<HTMLVideoElement>('video[data-clip]')];
+  if (!clips.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const observer = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      const clip = target as HTMLVideoElement;
+      if (isIntersecting) { clip.muted = true; clip.play().catch(() => undefined); } else clip.pause();
+    }
+  }, { threshold: .25 });
+  clips.forEach(clip => observer.observe(clip));
+  signal.addEventListener('abort', () => { observer.disconnect(); clips.forEach(clip => clip.pause()); });
 }

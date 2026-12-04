@@ -48,6 +48,16 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
+/** Same photos and seed → same order; a remix (new seed) deals them again. */
+export function seededShuffle<T>(items: T[], seed: number): T[] {
+  const random = seededRandom(seed ^ 0x5bd1e995), result = [...items];
+  for (let index = result.length - 1; index > 0; index--) {
+    const other = Math.floor(random() * (index + 1));
+    [result[index], result[other]] = [result[other], result[index]];
+  }
+  return result;
+}
+
 export function hashSeed(value: string): number {
   let hash = 2_166_136_261;
   for (const char of value) hash = Math.imul(hash ^ char.codePointAt(0)!, 16_777_619);
@@ -120,8 +130,8 @@ export function buildEditions(memories: Memory[], sections: Section[] = []): Edi
   const editions: Omit<Edition, 'number'>[] = [];
   const known = new Set(sections.map(section => section.id));
   for (const section of sections) {
-    const items = memories.filter(memory => memory.sectionId === section.id)
-      .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+    const items = seededShuffle(memories.filter(memory => memory.sectionId === section.id)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)), section.seed);
     if (!items.length) continue;
     editions.push({
       id: `ed-${section.id}`,

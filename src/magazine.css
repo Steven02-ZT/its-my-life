@@ -41,7 +41,8 @@ body::after {
 @keyframes grain { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(-3%, 2%); } 40% { transform: translate(2%, -4%); } 60% { transform: translate(-4%, -1%); } 80% { transform: translate(3%, 3%); } }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
-img { display: block; max-width: 100%; }
+img, video[data-clip] { display: block; max-width: 100%; }
+video[data-clip] { background: #000; }
 ::selection { color: var(--ink); background: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .skip-link { position: fixed; z-index: 100; left: 1rem; top: -5rem; background: var(--paper); color: var(--ink); padding: .8rem 1rem; }
@@ -93,8 +94,8 @@ img { display: block; max-width: 100%; }
 .reveal.is-visible { opacity: 1; transform: none; }
 /* The curtain clips the photo, not the tile: a fully clipped target never intersects. */
 .tile.reveal { opacity: 1; transform: none; }
-.tile.reveal img { clip-path: inset(100% 0 0 0); transition: clip-path 1.1s var(--ease) calc(var(--i, 0) * 80ms), filter .55s, transform 1.1s var(--ease-out); }
-.tile.reveal.is-visible img { clip-path: inset(0); }
+.tile.reveal :is(img, video) { clip-path: inset(100% 0 0 0); transition: clip-path 1.1s var(--ease) calc(var(--i, 0) * 80ms), filter .55s, transform 1.1s var(--ease-out); }
+.tile.reveal.is-visible :is(img, video) { clip-path: inset(0); }
 
 /* Header */
 .masthead-bar {
@@ -255,8 +256,8 @@ img { display: block; max-width: 100%; }
 /* Template: portada */
 .cover-story { position: relative; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0 var(--gutter); padding-inline: var(--gutter); }
 .cover-story__photo { grid-column: 1 / 9; grid-row: 1; position: relative; display: block; height: clamp(26rem, 86svh, 58rem); overflow: hidden; background: #000; }
-.cover-story__photo img { width: 100%; height: 100%; object-fit: cover; filter: var(--filter); transform: scale(1.05); transition: filter .7s, transform 1.4s var(--ease-out); }
-.cover-story__photo:hover img { filter: none; transform: scale(1); }
+.cover-story__photo :is(img, video) { width: 100%; height: 100%; object-fit: cover; filter: var(--filter); transform: scale(1.05); transition: filter .7s, transform 1.4s var(--ease-out); }
+.cover-story__photo:hover :is(img, video) { filter: none; transform: scale(1); }
 .cover-story__photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, #000a); pointer-events: none; }
 .cover-story__title {
   position: absolute; z-index: 2; left: var(--gutter); right: 25%; bottom: -.08em; margin: 0; pointer-events: none;
@@ -295,14 +296,14 @@ img { display: block; max-width: 100%; }
 .mosaic[data-count="4"] > .tile:nth-child(4) { grid-column: span 12; }
 .mosaic[data-count="5"] > .tile:is(:nth-child(4), :nth-child(5)) { grid-column: span 6; }
 .tile { position: relative; isolation: isolate; display: block; overflow: hidden; background: #000; min-height: 0; }
-.tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: var(--filter); transform: scale(1.02); transition: filter .55s, transform 1.1s var(--ease-out); }
+.tile :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: var(--filter); transform: scale(1.02); transition: filter .55s, transform 1.1s var(--ease-out); }
 .tile::after { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(0deg, #000d 0%, #0000 55%); pointer-events: none; }
 .tile::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; height: 4px; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .6s var(--ease); }
 .tile__no { position: absolute; z-index: 2; top: .8rem; left: .9rem; font: 500 .7rem var(--mono); letter-spacing: .14em; color: var(--accent); }
 .tile__copy { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; display: grid; gap: .25rem; padding: clamp(.8rem, 1.8vw, 1.4rem); transition: transform .55s var(--ease-out), opacity .4s; }
 .tile__copy .label { color: var(--accent); }
 .tile__copy strong { font: 400 clamp(1.1rem, 2vw, 2rem)/1 var(--display); text-transform: uppercase; overflow-wrap: anywhere; }
-.tile:hover img, .tile:focus-visible img { filter: none; transform: scale(1.08); }
+.tile:hover :is(img, video), .tile:focus-visible :is(img, video) { filter: none; transform: scale(1.08); }
 .tile:hover::before, .tile:focus-visible::before { transform: scaleX(1); }
 @media (hover: hover) {
   .tile__copy { opacity: 0; transform: translateY(1.2rem); }
@@ -322,8 +323,8 @@ img { display: block; max-width: 100%; }
 .carousel__slide { flex: 0 0 clamp(15rem, 30vw, 28rem); margin: 0; scroll-snap-align: start; display: grid; gap: .8rem; }
 .carousel__slide:nth-child(even) { transform: translateY(2.5rem); }
 .carousel__slide a { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; background: #000; }
-.carousel__slide img { width: 100%; height: 100%; object-fit: cover; filter: var(--filter); transform: scale(1.04); transition: filter .6s, transform 1s var(--ease-out); -webkit-user-drag: none; }
-.carousel__slide a:hover img, .carousel__slide.is-current img { filter: none; transform: scale(1); }
+.carousel__slide :is(img, video) { width: 100%; height: 100%; object-fit: cover; filter: var(--filter); transform: scale(1.04); transition: filter .6s, transform 1s var(--ease-out); -webkit-user-drag: none; }
+.carousel__slide a:hover :is(img, video), .carousel__slide.is-current :is(img, video) { filter: none; transform: scale(1); }
 .carousel__slide a::after { content: ""; position: absolute; inset: 0; border: 0 solid var(--accent); transition: border-width .3s; }
 .carousel__slide a:hover::after { border-width: 6px; }
 .carousel__slide figcaption { display: grid; gap: .3rem; font: 400 clamp(1.1rem, 1.6vw, 1.5rem)/1 var(--display); text-transform: uppercase; }
@@ -432,7 +433,7 @@ img { display: block; max-width: 100%; }
 .contact-strip--after { margin-top: clamp(1.5rem, 3vw, 2.5rem); }
 
 /* A section's own filter (Backstage) replaces the palette treatment on every photo, hover and current slide included. */
-.ed.has-fx :is(.tile, .carousel__slide, .cover-story__photo, .contact-strip__frame, .shatter__thumbs button, .wall__tile, .cine__thumb) img,
+.ed.has-fx :is(.tile, .carousel__slide, .cover-story__photo, .contact-strip__frame, .shatter__thumbs button, .wall__tile, .cine__thumb) :is(img, video),
 .ed.has-fx .player video,
 .ed.has-fx :is(.shatter__base, .shatter__layer:not(.is-breaking) span) { filter: var(--filter); }
 .photo-page.has-fx .photo-page__media :is(img, video) { filter: var(--filter); }
@@ -475,7 +476,7 @@ img { display: block; max-width: 100%; }
 .page-hero--tight { padding-bottom: 2rem; }
 .album-wall { columns: 4 16rem; column-gap: .5rem; padding: 0 var(--gutter) 6rem; }
 .album-wall .tile { margin-bottom: .5rem; break-inside: avoid; }
-.album-wall .tile img { position: relative; height: auto; }
+.album-wall .tile :is(img, video) { position: relative; height: auto; }
 
 .photo-page { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); min-height: 100svh; background: var(--tint); }
 .photo-page__media { position: sticky; top: 0; height: 100svh; margin: 0; background: #000; }
@@ -717,5 +718,5 @@ input[type="range"]:disabled { opacity: .35; cursor: not-allowed; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   body::after { animation: none; }
   .reveal, .tile.reveal { opacity: 1; transform: none; }
-  .tile.reveal img { clip-path: none; }
+  .tile.reveal :is(img, video) { clip-path: none; }
 }

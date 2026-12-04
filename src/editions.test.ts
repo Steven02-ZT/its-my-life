@@ -75,6 +75,17 @@ describe('editions', () => {
     expect(editions[1].id).toBe('ed-2026-01');
   });
 
+  it('deals the photos of a date in an order that only a remix changes', () => {
+    const photos = Array.from({ length: 8 }, (_, n) => sectionPhoto(n + 1));
+    const order = (seed: number) => {
+      const date = { ...section, seed };
+      return buildEditions(archiveMemories([], photos, [date]), [date])[0].items.map(item => item.title);
+    };
+    expect(order(1)).toEqual(order(1));
+    expect(order(1).slice().sort()).toEqual(photos.map(item => item.title).sort());
+    expect(new Set(Array.from({ length: 6 }, (_, seed) => order(seed).join())).size).toBeGreaterThan(1);
+  });
+
   it('carries the section filter into its edition', () => {
     const photos = [sectionPhoto(1)];
     const plain = buildEditions(archiveMemories([], photos, [section]), [section]);
