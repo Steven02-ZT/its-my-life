@@ -38,7 +38,7 @@ const app: HTMLDivElement = appElement;
         <nav aria-label="Navegación principal">
           <a href="#timeline" ${current === 'home' ? '' : 'data-home-link'}>Archivo</a>
           <a href="#chapters" ${current === 'home' ? '' : 'data-home-link'}>Capítulos</a>
-          <a href="#album">Nuestro álbum</a><a href="#admin" class="nav-admin">Backstage</a>
+          <a href="#album">Nuestro álbum</a><a href="#admin" class="nav-admin">Subir recuerdos</a>
         </nav>
         <button class="sound-toggle" data-action="sound" type="button" aria-pressed="${audio.isPlaying}">
           <span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -49,7 +49,7 @@ const app: HTMLDivElement = appElement;
       <footer class="site-footer">
         <a class="wordmark" href="#top"><strong>IT’S MY LIFE<span class="brand-star" aria-hidden="true">★</span></strong><span>Una historia, todavía escribiéndose.</span></a>
         <p>© ${new Date().getFullYear()} ${site.names}<br><span>${hasRepositoryPictures ? 'Fotos del archivo en GitHub.' : 'Archivo de demostración · Fotos e historias de muestra.'}</span></p>
-        <a href="#admin">Entrar al backstage</a>
+        <a href="#admin">Subir recuerdos</a>
       </footer>`;
   }
 
@@ -124,7 +124,7 @@ const app: HTMLDivElement = appElement;
       <section class="ending section-pad reveal">
         <p class="eyebrow">TO BE CONTINUED…</p>
         <h2>LA MEJOR PARTE<br>TODAVÍA NO<br><em>HA PASADO.</em></h2>
-        <a href="#album">Abrir nuestro álbum de Drive</a>
+        <a href="#album">Abrir nuestro álbum</a>
       </section>
     `);
     setPageMeta(`${site.title} — ${site.names}`, site.intro);
@@ -162,7 +162,7 @@ const app: HTMLDivElement = appElement;
     app.innerHTML = chrome('<div data-drive-root></div>', mode);
     const root = document.querySelector<HTMLElement>('[data-drive-root]')!;
     disposeAlbum = mountDriveAlbum(root, mode);
-    setPageMeta(`${mode === 'admin' ? 'Backstage' : 'Nuestro álbum'} — ${site.title}`, 'Un álbum privado con Google Drive, mosaicos, pósters y películas de sus recuerdos.');
+    setPageMeta(`${mode === 'admin' ? 'Backstage' : 'Nuestro álbum'} — ${site.title}`, 'Un álbum público con fotos subidas manualmente, ZIPs y fechas detectadas automáticamente.');
   }
 
   function setPageMeta(title: string, description: string): void {

@@ -4,6 +4,29 @@ Archivo de pareja con estética de rock clásico y grunge. El álbum privado usa
 
 Sitio: https://its-my-life-luv.netlify.app/
 
+## Subir fotos desde la web
+
+Abre [Backstage](https://its-my-life-luv.netlify.app/#admin) e inicia sesión con
+`ALBUM_UPLOAD_USERNAME` y `ALBUM_UPLOAD_PASSWORD`, dos variables privadas
+configuradas únicamente en Netlify. La sesión dura 12 horas y las credenciales
+no llegan al código del navegador ni al repositorio.
+
+Puedes elegir hasta 30 archivos, fotos individuales o un ZIP. Cada solicitud
+puede pesar hasta 5 MB por el límite de las funciones de Netlify. Para álbumes
+grandes, divide las fotos en varios ZIP pequeños. Formatos admitidos: JPG,
+JPEG, PNG, WebP, AVIF, HEIC y HEIF. Netlify convierte las imágenes a JPEG
+optimizado y las conserva en Netlify Blobs.
+
+La fecha se toma, en este orden, de:
+
+1. EXIF `DateTimeOriginal`, `CreateDate` o `ModifyDate`.
+2. Fecha `YYYY-MM-DD` o `YYYY_MM_DD` en el nombre.
+3. Carpeta `YYYY/MM/` o `YYYY-MM/` dentro del ZIP.
+4. Fecha del día de la carga.
+
+Las fotos se muestran inmediatamente en `Nuestro álbum`, agrupadas por fecha.
+Solo una sesión autenticada puede borrar fotos.
+
 ## Fotos públicas desde GitHub
 
 La portada, timeline, mosaico, capítulos, contador y carruseles pueden usar fotos
@@ -17,7 +40,27 @@ primera foto válida. Opcionalmente, una foto puede tener un JSON del mismo
 nombre con título, fecha, caption, ubicación, alt y capítulo. Hay una plantilla y
 los detalles completos en [`pictures/README.md`](pictures/README.md).
 
-## Configurar Google y Netlify
+## Álbum privado anterior (Google Drive)
+
+El sitio publicado ya no muestra ni usa el acceso con Google. El código anterior
+de Drive se conserva únicamente como referencia de migración; la experiencia
+activa usa carga manual protegida.
+
+## Configuración de Netlify para carga manual
+
+En **Project configuration → Environment variables**, crea:
+
+| Variable | Valor |
+| --- | --- |
+| `ALBUM_UPLOAD_USERNAME` | Usuario elegido para Backstage |
+| `ALBUM_UPLOAD_PASSWORD` | Contraseña fuerte elegida para Backstage |
+| `ALBUM_SECRET` | Valor aleatorio de al menos 32 caracteres para cifrado y sesiones |
+
+Marca usuario y contraseña como secretos, limita su scope a **Functions** y
+configúralos en **Production**. No uses variables `VITE_`, no las publiques en
+GitHub y no compartas sus valores en chat.
+
+## Configurar Google y Netlify (legado, no usado por la UI)
 
 Puedes reutilizar el proyecto **Somos Burros** y su cliente OAuth de tipo **Aplicación web**.
 

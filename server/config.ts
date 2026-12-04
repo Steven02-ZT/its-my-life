@@ -19,3 +19,25 @@ export function requireConfiguration() {
   }
   return config;
 }
+
+export function uploadConfiguration() {
+  const username = process.env.ALBUM_UPLOAD_USERNAME?.trim() ?? '';
+  const password = process.env.ALBUM_UPLOAD_PASSWORD ?? '';
+  const secret = process.env.ALBUM_SECRET ?? '';
+  const origin = (process.env.ALBUM_URL || process.env.URL || 'http://localhost:8888').replace(/\/$/, '');
+  const missing = [
+    !username || username === 'CHANGE_ME' ? 'ALBUM_UPLOAD_USERNAME' : '',
+    !password || password === 'CHANGE_ME' ? 'ALBUM_UPLOAD_PASSWORD' : '',
+    secret.length < 32 ? 'ALBUM_SECRET' : '',
+  ].filter(Boolean);
+  return { username, password, secret, origin, missing };
+}
+
+export function requireUploadConfiguration() {
+  const config = uploadConfiguration();
+  if (config.missing.length) throw new HttpError(503, 'Faltan configurar las credenciales de carga en Netlify.');
+  if (process.env.CONTEXT && process.env.CONTEXT !== 'production' && !process.env.NETLIFY_DEV) {
+    throw new HttpError(403, 'Las cargas privadas solo están disponibles en producción.');
+  }
+  return config;
+}

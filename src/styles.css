@@ -588,6 +588,20 @@ button, input, summary { font: inherit; }
 .drive-photo-grid article > button { aspect-ratio: 1; height: auto; background: #28221b; }
 .drive-photo-grid img { width: 100%; height: 100%; object-fit: cover; }
 .drive-photo-grid h3 { font-size: .875rem; font-weight: 400; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drive-photo-grid article > p { margin: .25rem 0; color: var(--muted); font-size: .75rem; }
+.upload-login { max-width: 700px; }
+.upload-login label { display: grid; gap: .5rem; margin: 1.25rem 0; font: 500 .9rem var(--mono); text-transform: uppercase; letter-spacing: .05em; }
+.upload-login input { min-height: 48px; padding: .8rem 1rem; border: 1px solid var(--line); background: #0b0b0b; color: var(--paper); font: inherit; }
+.upload-login .button { margin-top: 1rem; }
+.upload-dropzone { margin-top: 3rem; padding: clamp(1.5rem, 4vw, 3.5rem); border: 2px dashed #6c5d3c; background: repeating-linear-gradient(135deg, #191713 0 24px, #151412 24px 48px); max-width: 1050px; }
+.upload-dropzone h2 { font: 500 clamp(2.5rem, 5vw, 5rem)/1 var(--display); text-transform: uppercase; margin: 1rem 0; }
+.upload-dropzone > p:not(.section-kicker) { color: var(--muted); max-width: 750px; line-height: 1.8; }
+.upload-picker { display: inline-grid; margin: 1.5rem 1rem 0 0; }
+.upload-picker > span { display: inline-flex; min-height: 48px; align-items: center; padding: .8rem 1.1rem; background: var(--paper); color: var(--ink); text-transform: uppercase; font: 600 .8rem var(--mono); }
+.upload-picker input { width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+.upload-dropzone .button { margin-top: 1.5rem; }
+.upload-tips { margin-top: 1.5rem; color: var(--muted); line-height: 2; }
+.upload-tips code { color: var(--yellow); overflow-wrap: anywhere; }
 .photo-kind { position: absolute; left: .5rem; bottom: .5rem; padding: .4rem .6rem; background: #0a0909; color: var(--yellow); font-size: .75rem; }
 .drive-disconnect { margin-top: 4rem; padding-top: 2rem; border-top: 1px solid var(--line); max-width: 850px; }
 .drive-disconnect p { color: var(--muted); line-height: 1.7; }
