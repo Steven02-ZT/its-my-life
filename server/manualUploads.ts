@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import exifr from 'exifr';
 import sharp from 'sharp';
 import { unzipSync } from 'fflate';
@@ -23,10 +23,28 @@ export interface ManualPhoto {
   width?: number;
   height?: number;
   uploadedAt: string;
-  sourceDate: 'exif' | 'filename' | 'month' | 'upload';
+  sourceDate: 'exif' | 'filename' | 'month' | 'upload' | 'section';
+  sectionId?: string;
 }
 
-interface ManualAlbum { photos: ManualPhoto[]; updatedAt?: string }
+export const sectionTemplates = ['portada', 'mosaico', 'gira', 'desintegracion'] as const;
+export type SectionTemplate = typeof sectionTemplates[number] | 'auto';
+
+/** A dated chapter ("nueva fecha") created from Backstage with its own layout. */
+export interface ManualSection {
+  id: string;
+  title: string;
+  date: string;
+  kicker: string;
+  text: string;
+  location: string;
+  template: SectionTemplate;
+  seed: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ManualAlbum { photos: ManualPhoto[]; sections?: ManualSection[]; updatedAt?: string }
 interface UploadSession { username: string; csrf: string; expiresAt: number }
 
 const albumKey = 'public/manual-album-v1';
@@ -90,6 +108,7 @@ export async function publicManualGallery() {
   const album = await getJSON<ManualAlbum>(albumKey) ?? { photos: [] };
   return {
     ...album,
+    sections: [...album.sections ?? []].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
     photos: [...album.photos]
       .sort((a, b) => b.date.localeCompare(a.date) || b.uploadedAt.localeCompare(a.uploadedAt))
       .map(({ key: _key, ...photo }) => ({
@@ -123,6 +142,7 @@ export async function manualMedia(request: Request, id: string): Promise<Respons
 export async function importManualFiles(request: Request) {
   await requireUploadSession(request, true);
   const form = await request.formData();
+  const sectionField = form.get('section');
   const files = form.getAll('files').filter((entry): entry is File => entry instanceof File && entry.size > 0);
   if (!files.length) throw new HttpError(400, 'Elige al menos una foto o un ZIP.');
   if (files.length > 30) throw new HttpError(400, 'Puedes subir hasta 30 archivos por vez.');
@@ -149,19 +169,32 @@ export async function importManualFiles(request: Request) {
   if (!candidates.length) throw new HttpError(422, 'No encontré JPG, PNG, WebP, AVIF, HEIC o HEIF.');
   if (candidates.length > 100) throw new HttpError(400, 'Un lote puede contener como máximo 100 fotos.');
   const album = await getJSON<ManualAlbum>(albumKey) ?? { photos: [] };
+  const section = typeof sectionField === 'string' && sectionField
+    ? album.sections?.find(item => item.id === sectionField)
+    : undefined;
+  if (typeof sectionField === 'string' && sectionField && !section) throw new HttpError(404, 'Esa fecha ya no existe. Recarga Backstage.');
   const existingHashes = new Set(album.photos.map(photo => photo.id));
   const added: ManualPhoto[] = [];
+  let attached = 0;
   for (const candidate of candidates) {
     const hash = createHash('sha256').update(candidate.bytes).digest('hex');
-    if (existingHashes.has(hash)) continue;
+    if (existingHashes.has(hash)) {
+      // A loose photo uploaded again into a dated section joins that section.
+      const existing = album.photos.find(photo => photo.id === hash);
+      if (section && existing && !existing.sectionId) { existing.sectionId = section.id; attached++; }
+      continue;
+    }
     const originalDate = await exifr.parse(Buffer.from(candidate.bytes), {
       pick: ['DateTimeOriginal', 'CreateDate', 'ModifyDate'],
     }).catch(() => undefined) as { DateTimeOriginal?: Date; CreateDate?: Date; ModifyDate?: Date } | undefined;
     const dated = originalDate?.DateTimeOriginal ?? originalDate?.CreateDate ?? originalDate?.ModifyDate;
     const exifDate = validExifDate(dated);
+    const fromPath = dateFromPath(candidate.path);
     const { date, sourceDate } = exifDate
       ? { date: exifDate, sourceDate: 'exif' as const }
-      : dateFromPath(candidate.path);
+      : section && fromPath.sourceDate === 'upload'
+        ? { date: section.date, sourceDate: 'section' as const }
+        : fromPath;
     const image = sharp(candidate.bytes, { limitInputPixels: 80_000_000 });
     const metadata = await image.metadata().catch(() => { throw new HttpError(422, `${candidate.name} no parece una imagen válida.`); });
     const output = await image.rotate().resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 88, mozjpeg: true }).toBuffer();
@@ -179,6 +212,7 @@ export async function importManualFiles(request: Request) {
       height: resized.height ?? metadata.height,
       uploadedAt: new Date().toISOString(),
       sourceDate,
+      ...(section ? { sectionId: section.id } : {}),
     };
     await setBytes(photo.key, output, photo.mimeType);
     added.push(photo);
@@ -186,8 +220,14 @@ export async function importManualFiles(request: Request) {
   }
   album.photos.push(...added);
   album.updatedAt = new Date().toISOString();
+  if (section) section.updatedAt = album.updatedAt;
   await setJSON(albumKey, album);
-  return { added: added.length, duplicates: candidates.length - added.length, photos: added.length ? added : [] };
+  return {
+    added: added.length,
+    attached,
+    duplicates: candidates.length - added.length - attached,
+    photos: added.map(({ key: _key, ...photo }) => photo),
+  };
 }
 
 export async function deleteManualPhoto(request: Request, id: string) {
@@ -200,6 +240,103 @@ export async function deleteManualPhoto(request: Request, id: string) {
   await setJSON(albumKey, album);
   await store().delete(photo.key);
   return { ok: true };
+}
+
+const textField = (value: unknown, label: string, max: number, required = false): string => {
+  if (value === undefined || value === null) {
+    if (required) throw new HttpError(400, `Falta ${label}.`);
+    return '';
+  }
+  if (typeof value !== 'string') throw new HttpError(400, `${label} no es válido.`);
+  const clean = value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+  if (required && !clean) throw new HttpError(400, `Falta ${label}.`);
+  if (clean.length > max) throw new HttpError(400, `${label} admite hasta ${max} caracteres.`);
+  return clean;
+};
+
+/** Validates the editable fields of a section. With `partial`, absent fields stay undefined. */
+export function parseSectionInput(body: unknown, partial = false): Partial<Pick<ManualSection, 'title' | 'date' | 'kicker' | 'text' | 'location' | 'template' | 'seed'>> {
+  if (!body || typeof body !== 'object') throw new HttpError(400, 'Datos de la fecha no válidos.');
+  const input = body as Record<string, unknown>;
+  const result: ReturnType<typeof parseSectionInput> = {};
+  const has = (key: string) => !partial || key in input;
+  if (has('title')) result.title = textField(input.title, 'El título', 80, true);
+  if (has('date')) {
+    const date = input.date;
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)
+      || !validCalendarDate(Number(date.slice(0, 4)), Number(date.slice(5, 7)), Number(date.slice(8, 10)))) {
+      throw new HttpError(400, 'Elige una fecha válida.');
+    }
+    result.date = date;
+  }
+  if (has('kicker')) result.kicker = textField(input.kicker, 'El antetítulo', 40);
+  if (has('text')) result.text = textField(input.text, 'El texto', 600);
+  if (has('location')) result.location = textField(input.location, 'El lugar', 60);
+  if (has('template')) {
+    const template = input.template ?? 'auto';
+    if (template !== 'auto' && !sectionTemplates.includes(template as typeof sectionTemplates[number])) {
+      throw new HttpError(400, 'Esa plantilla no existe.');
+    }
+    result.template = template as SectionTemplate;
+  }
+  if ('seed' in input) {
+    if (!Number.isSafeInteger(input.seed) || (input.seed as number) < 0) throw new HttpError(400, 'Semilla no válida.');
+    result.seed = input.seed as number;
+  }
+  return result;
+}
+
+export async function createSection(request: Request) {
+  await requireUploadSession(request, true);
+  const fields = parseSectionInput(await request.json().catch(() => null));
+  const album = await getJSON<ManualAlbum>(albumKey) ?? { photos: [] };
+  const sections = album.sections ??= [];
+  if (sections.length >= 400) throw new HttpError(400, 'El archivo alcanzó el máximo de fechas.');
+  const now = new Date().toISOString();
+  const section: ManualSection = {
+    id: `s-${randomBytes(9).toString('base64url').replace(/[-_]/g, 'x')}`,
+    title: fields.title!,
+    date: fields.date!,
+    kicker: fields.kicker ?? '',
+    text: fields.text ?? '',
+    location: fields.location ?? '',
+    template: fields.template ?? 'auto',
+    seed: fields.seed ?? randomBytes(4).readUInt32BE(),
+    createdAt: now,
+    updatedAt: now,
+  };
+  sections.push(section);
+  album.updatedAt = now;
+  await setJSON(albumKey, album);
+  return { section };
+}
+
+export async function updateSection(request: Request, id: string) {
+  await requireUploadSession(request, true);
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  const fields = parseSectionInput(body, true);
+  const album = await getJSON<ManualAlbum>(albumKey) ?? { photos: [] };
+  const section = album.sections?.find(item => item.id === id);
+  if (!section) throw new HttpError(404, 'Esa fecha ya no existe.');
+  Object.assign(section, fields);
+  if (body?.remix === true) section.seed = randomBytes(4).readUInt32BE();
+  section.updatedAt = album.updatedAt = new Date().toISOString();
+  await setJSON(albumKey, album);
+  return { section };
+}
+
+export async function deleteSection(request: Request, id: string) {
+  await requireUploadSession(request, true);
+  const album = await getJSON<ManualAlbum>(albumKey) ?? { photos: [] };
+  const section = album.sections?.find(item => item.id === id);
+  if (!section) throw new HttpError(404, 'Esa fecha ya no existe.');
+  const removed = album.photos.filter(photo => photo.sectionId === id);
+  album.sections = album.sections!.filter(item => item.id !== id);
+  album.photos = album.photos.filter(photo => photo.sectionId !== id);
+  album.updatedAt = new Date().toISOString();
+  await setJSON(albumKey, album);
+  await Promise.all(removed.map(photo => store().delete(photo.key)));
+  return { ok: true, removed: removed.length };
 }
 
 async function uploadSession(request: Request): Promise<UploadSession | null> {

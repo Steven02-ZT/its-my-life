@@ -10,6 +10,8 @@
     "test": "vitest run",
     "dev:full": "netlify dev",
     "check": "tsc --noEmit",
+    "frames": "node scripts/extract-frames.mjs",
+    "song": "node scripts/prepare-song.mjs",
     "build:functions": "netlify functions:build --src netlify/functions --functions .netlify/check-functions"
   },
   "dependencies": {

@@ -16,10 +16,13 @@ export interface Memory {
   alt: string;
   location: string;
   demo: boolean;
+  width?: number;
+  height?: number;
+  /** Backstage date (section) this photo belongs to. */
+  sectionId?: string;
 }
 
 export const site = {
-  names: 'Alv + Sofía',
   title: 'It’s My Life',
   headline: 'La vida no espera permiso.',
   intro: 'Un archivo de nosotros: imperfecto, ruidoso y completamente nuestro.',

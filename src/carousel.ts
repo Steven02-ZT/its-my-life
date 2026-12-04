@@ -68,7 +68,7 @@ function wrapText(ctx: CanvasRenderingContext2D, value: string, _x: number, _y: 
 
 function brand(ctx: CanvasRenderingContext2D, y: number, color = '#ef4b35'): void {
   ctx.textAlign = 'right';
-  text(ctx, `${site.title.toUpperCase()} · ${site.names.toUpperCase()}`, 1008, y, 24, color, '500 21px "DM Mono", monospace', 600, 2);
+  text(ctx, site.title.toUpperCase(), 1008, y, 24, color, '500 21px "DM Mono", monospace', 600, 2);
   ctx.textAlign = 'left';
 }
 

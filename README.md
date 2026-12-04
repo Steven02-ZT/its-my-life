@@ -4,6 +4,59 @@ Archivo fotográfico público de pareja con formato de revista cinematográfica 
 
 Sitio: https://its-my-life-luv.netlify.app/
 
+## Canción del sitio
+
+El botón **Sonido** del menú reproduce *It’s My Life* de Bon Jovi con el reproductor oficial de YouTube. Mientras suena aparece una tarjeta de 200 × 200 px abajo a la izquierda: es el tamaño mínimo que exige YouTube, que no permite esconder el reproductor. Al pausar, la tarjeta se va. En `src/data/music.ts` se cambia el video, el segundo donde empieza (`start`, para saltar la intro) y el volumen.
+
+Para usar un archivo de audio propio, sin nada en pantalla:
+
+```bash
+npm run song -- ~/Music/its-my-life.m4a --start 0
+```
+
+y luego pon `file: 'audio/song.mp3'` en `src/data/music.ts`.
+
+## Intro cinematográfica del inicio
+
+La portada es un video que avanza fotograma a fotograma con el scroll. Los
+fotogramas viven en `public/frames/intro/` y los textos de cada escena en
+[`src/data/intro.ts`](src/data/intro.ts) (`from`/`to` = tramo del scroll, de 0 a 1).
+
+Para cambiar el video:
+
+```bash
+npm run frames -- ruta/al/video.mov --frames 150 --width 1280
+```
+
+El script usa el FFmpeg incluido en el proyecto, borra los fotogramas anteriores,
+genera WebP repartidos en toda la duración y actualiza `src/data/introFrames.ts`.
+Más fotogramas dan un movimiento más fluido a costa de peso (150 ≈ 3 MB a 832 px).
+El video original no hace falta en el repositorio.
+
+## Crear una nueva fecha (sección de la revista)
+
+En [Backstage](https://its-my-life-luv.netlify.app/#admin), con la sesión
+iniciada, el formulario **Nueva fecha** pide título, fecha, lugar, antetítulo y
+un texto corto. Luego eliges una de cuatro plantillas:
+
+| Plantilla | Cómo se ve |
+| --- | --- |
+| **Portada** | Una foto gigante con titular de revista y una tira de contactos con el resto. |
+| **Mosaico** | Collage asimétrico en blanco y negro que pasa a color al pasar el cursor. |
+| **Gira** | Carrusel horizontal que se arrastra, con flechas y barra de progreso. |
+| **Desintegración** | Cada foto se rompe en fragmentos y revela la siguiente (al pasar el cursor, con el botón **Romper** o sola cada pocos segundos). |
+| **Sorpréndeme** | La app elige según la cantidad y la orientación de las fotos, con un toque de azar. Puedes volver a tirar los dados antes de publicar. |
+
+Arrastra las fotos y pulsa **Publicar nueva fecha**. El navegador reduce las
+fotos grandes y las sube en tandas de menos de 5 MB, así que una fecha admite
+hasta 150 fotos. La sección aparece en **Ediciones** y en **La gira**.
+
+En **Setlist** puedes cambiar la plantilla de cada fecha, **Remezclar** (nueva
+paleta y, en modo automático, nueva plantilla), añadir más fotos, ver la
+sección o borrarla junto con sus fotos. Las fotos sin fecha propia, como las de
+`pictures/` o la carga rápida, siguen agrupándose por mes como ediciones
+automáticas.
+
 ## Subir fotos desde la web
 
 Abre [Backstage](https://its-my-life-luv.netlify.app/#admin) e inicia sesión con

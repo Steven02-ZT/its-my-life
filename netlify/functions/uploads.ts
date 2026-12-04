@@ -1,6 +1,9 @@
 import type { Config } from '@netlify/functions';
 import { HttpError } from '../../server/security';
 import {
+  createSection,
+  deleteSection,
+  updateSection,
   deleteManualPhoto,
   importManualFiles,
   manualMedia,
@@ -23,6 +26,11 @@ export default async function handler(request: Request): Promise<Response> {
     if (request.method === 'POST' && path === '/auth/login') return await uploadLogin(request);
     if (request.method === 'POST' && path === '/auth/logout') return await uploadLogout(request);
     if (request.method === 'POST' && path === '/import') return json(await importManualFiles(request), 201);
+    if (request.method === 'POST' && path === '/sections') return json(await createSection(request), 201);
+    const section = /^\/sections\/(s-[\w]{12})(\/delete)?$/.exec(path);
+    if (request.method === 'POST' && section) {
+      return json(section[2] ? await deleteSection(request, section[1]) : await updateSection(request, section[1]));
+    }
     if (request.method === 'POST' && path.startsWith('/delete/')) {
       return json(await deleteManualPhoto(request, decodeURIComponent(path.slice('/delete/'.length))));
     }
