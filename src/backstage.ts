@@ -1,5 +1,5 @@
 import type { Memory } from './data/memories';
-import { fetchGallery, templateIds, type Gallery, type RequestedTemplate, type Section, type TemplateId } from './manualGallery';
+import { fetchGallery, templateIds, videoPlaceholder, type Gallery, type RequestedTemplate, type Section, type TemplateId } from './manualGallery';
 import { resolveTemplate, templateInfo } from './editions';
 import { escapeHtml, formatDate } from './utils';
 import { clock, mediaCount } from './templates';
@@ -322,11 +322,44 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
             <output class="label">${section.filterAmount}%</output></label>
           <button class="button button--small" type="button" data-click="remix" title="Nueva tirada de dados: baraja el orden de las fotos, cambia la paleta y, en Auto, la plantilla">⚄ Remezclar</button>
           <label class="button button--small">+ Fotos / videos<input type="file" accept="${acceptMedia}" multiple data-change="add" hidden></label>
+          <button class="button button--small" type="button" data-click="edit-section" aria-expanded="${editing.has(section.id)}">✎ Editar</button>
           <a class="button button--small" href="#ed-${section.id}">Ver</a>
           <button class="button button--small button--danger" type="button" data-click="delete-section">Borrar</button>
         </div>
+        ${editing.has(section.id) ? editPanel(section) : ''}
       </li>`;
     }).join('')}</ol>`;
+  }
+
+  /** Dates whose edit panel is open; kept across re-renders. */
+  const editing = new Set<string>();
+
+  function editPanel(section: Section): string {
+    const items = gallery.photos.filter(photo => photo.sectionId === section.id)
+      .sort((a, b) => Number(b.kind === 'video') - Number(a.kind === 'video'));
+    const field = (name: string, label: string, value: string, extra = '') =>
+      `<label class="field"><span class="label">${label}</span><input name="${name}" value="${escapeHtml(value)}"${extra}></label>`;
+    return `<form class="setlist__edit" data-form="edit-section" data-section="${section.id}">
+      <div class="setlist__fields">
+        ${field('title', 'Título', section.title, ' maxlength="90" required')}
+        ${field('date', 'Fecha', section.date, ' type="date" required')}
+        ${field('kicker', 'Antetítulo', section.kicker, ' maxlength="60"')}
+        ${field('location', 'Lugar', section.location, ' maxlength="80"')}
+        <label class="field setlist__wide"><span class="label">Texto</span><textarea name="text" rows="2" maxlength="400">${escapeHtml(section.text)}</textarea></label>
+      </div>
+      ${items.length ? `<p class="label">Pies de nota</p>
+      <ul class="setlist__media">${items.map(item => `<li>
+        <span class="setlist__thumb">${item.kind === 'video'
+          ? `<img src="${escapeHtml(item.poster || videoPlaceholder)}" alt="" loading="lazy"><i class="label">▶ ${item.duration ? clock(item.duration) : 'video'}</i>`
+          : `<img src="${escapeHtml(item.url)}" alt="" loading="lazy">`}</span>
+        <input data-caption-of="${item.id}" maxlength="140" value="${escapeHtml(item.title)}" placeholder="Pie de nota" aria-label="Pie de nota">
+        <button class="button button--small button--danger" type="button" data-click="delete-photo" data-photo="${item.id}" aria-label="Borrar ${escapeHtml(item.title)}">×</button>
+      </li>`).join('')}</ul>` : ''}
+      <div class="setlist__save">
+        <button class="button" type="submit">Guardar cambios</button>
+        <button class="button button--small" type="button" data-click="edit-section">Cancelar</button>
+      </div>
+    </form>`;
   }
 
   function renderLoose(): void {
@@ -572,6 +605,23 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
         await refreshGallery();
         return `“${section.title}” publicada con ${result.duplicates ? `${result.added} archivos` : sentLabel}${result.duplicates ? ` (${result.duplicates} repetidas omitidas)` : ''}. Ábrela desde el setlist.`;
       });
+    } else if (form.dataset.form === 'edit-section' && form.dataset.section) {
+      const id = form.dataset.section;
+      const captions: Record<string, string> = {};
+      form.querySelectorAll<HTMLInputElement>('[data-caption-of]').forEach(input => {
+        const photo = gallery.photos.find(item => item.id === input.dataset.captionOf);
+        if (photo && input.value.trim() !== photo.title) captions[photo.id] = input.value.trim();
+      });
+      void run(async () => {
+        await postJSON(`/sections/${id}`, {
+          title: data.get('title'), date: data.get('date'), kicker: data.get('kicker'),
+          location: data.get('location'), text: data.get('text'),
+          ...(Object.keys(captions).length ? { captions } : {}),
+        });
+        editing.delete(id);
+        await refreshGallery();
+        return 'Cambios guardados.';
+      });
     } else if (form.dataset.form === 'quick') {
       const files = data.getAll('files').filter((file): file is File => file instanceof File && file.size > 0);
       if (!files.length) { notify('Elige al menos una foto o un ZIP.', true); return; }
@@ -668,6 +718,10 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
     } else if (action === 'reroll') {
       seed = randomSeed();
       renderPicked();
+    } else if (action === 'edit-section' && id) {
+      if (!editing.delete(id)) editing.add(id);
+      renderSections();
+      if (editing.has(id)) root.querySelector<HTMLInputElement>(`[data-section="${id}"] .setlist__edit input`)?.focus();
     } else if (action === 'remix' && id) {
       void run(async () => {
         await postJSON(`/sections/${id}`, { remix: true });
@@ -683,11 +737,11 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
         return `Fecha borrada junto con ${result.removed} fotos.`;
       });
     } else if (action === 'delete-photo' && target.dataset.photo) {
-      if (!window.confirm('¿Borrar esta foto del álbum público?')) return;
+      if (!window.confirm('¿Borrar esto del álbum público? No se puede deshacer.')) return;
       void run(async () => {
         await request(`/delete/${encodeURIComponent(target.dataset.photo!)}`, { method: 'POST' });
         await refreshGallery();
-        return 'Foto borrada.';
+        return 'Borrado.';
       });
     }
   }, { signal });

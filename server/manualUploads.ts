@@ -346,6 +346,16 @@ export async function updateSection(request: Request, id: string) {
   const album = await getJSON<ManualAlbum>(albumKey) ?? { photos: [] };
   const section = album.sections?.find(item => item.id === id);
   if (!section) throw new HttpError(404, 'Esa fecha ya no existe.');
+  // Captions ("pie de nota") of the photos and videos of this date: { [id]: text }.
+  const captions = body?.captions;
+  if (captions !== undefined) {
+    if (!captions || typeof captions !== 'object' || Array.isArray(captions)) throw new HttpError(400, 'Pies de nota no válidos.');
+    for (const [photoId, value] of Object.entries(captions)) {
+      const photo = album.photos.find(item => item.id === photoId && item.sectionId === id);
+      if (!photo) throw new HttpError(404, 'Una de las fotos ya no está en esta fecha.');
+      photo.title = textField(value, 'El pie de nota', 140) || readableTitle(photo.name);
+    }
+  }
   Object.assign(section, fields);
   if (body?.remix === true) section.seed = randomBytes(4).readUInt32BE();
   section.updatedAt = album.updatedAt = new Date().toISOString();

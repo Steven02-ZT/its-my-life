@@ -108,6 +108,17 @@ describe('video uploads', () => {
     const { id } = await (await post('/videos', JSON.stringify({ section: section.id, name: 'a.webm', type: 'video/webm', size: 10 }))).json();
     await post(`/videos/${id}/part/0`, new Uint8Array(10), false);
     await post(`/videos/${id}/finish`, '{}');
+    // Captions and texts can be edited after the upload, only for media of that date.
+    const edited = await post(`/sections/${section.id}`, JSON.stringify({ title: 'Concierto editado', captions: { [id]: 'El primer acorde' } }));
+    expect(edited.status).toBe(200);
+    const after = await (await call('/gallery')).json();
+    expect(after.photos[0].title).toBe('El primer acorde');
+    expect(after.sections[0].title).toBe('Concierto editado');
+    expect((await post(`/sections/${section.id}`, JSON.stringify({ captions: { ['e'.repeat(64)]: 'x' } }))).status).toBe(404);
+    expect((await post(`/sections/${section.id}`, JSON.stringify({ captions: { [id]: 'x'.repeat(141) } }))).status).toBe(400);
+    expect((await post(`/sections/${section.id}`, JSON.stringify({ captions: { [id]: '' } }))).status).toBe(200);
+    expect((await (await call('/gallery')).json()).photos[0].title).toBe('A');
+
     // Uploaded without a poster: the gallery must not send `poster: false`, and one can be added later.
     const listed = (await (await call('/gallery')).json()).photos[0];
     expect('poster' in listed).toBe(false);
