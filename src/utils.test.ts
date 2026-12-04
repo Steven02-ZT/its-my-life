@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysTogether, formatDate, metadataPackage, parseLocalDate } from './utils';
+import { daysSince, daysTogether, formatDate, metadataPackage, parseLocalDate } from './utils';
 import { earliestMemory } from './data/memories';
 import type { Memory } from './data/memories';
 
@@ -39,5 +39,12 @@ describe('export utilities', () => {
     const value = JSON.parse(await blob.text());
     expect(value.generatedAt).toBe('2026-01-01T00:00:00.000Z');
     expect(value.items).toEqual([{ id: 'one' }]);
+  });
+});
+
+describe('daysSince', () => {
+  it('counts whole days from a fixed date and never goes negative', () => {
+    expect(daysSince('2026-11-22', new Date(2026, 11, 3, 23, 30))).toBe(11);
+    expect(daysSince('2027-01-01', new Date(2026, 11, 3))).toBe(0);
   });
 });

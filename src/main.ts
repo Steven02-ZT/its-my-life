@@ -2,7 +2,7 @@ import './magazine.css';
 import { memories as baseMemories, site } from './data/memories';
 import type { Memory } from './data/memories';
 import { LifeAudio } from './music';
-import { daysTogether, escapeHtml, formatDate, memoryUrl } from './utils';
+import { daysSince, escapeHtml, formatDate, memoryUrl } from './utils';
 import { generateCarousel } from './carousel';
 import { archiveMemories, fetchGallery, type Gallery, type Section } from './manualGallery';
 import { buildEditions, templateInfo } from './editions';
@@ -10,6 +10,8 @@ import { editionSection } from './templates';
 import { mountEffects } from './effects';
 import { mountBackstage } from './backstage';
 import { introSection } from './intro';
+import { songEvent, videoSoundEvent } from './players';
+import { clock } from './templates';
 
 const appElement = document.querySelector<HTMLDivElement>('#app');
 if (!appElement) throw new Error('No se encontró el contenedor de la aplicación.');
@@ -69,37 +71,40 @@ const monthOnly = new Intl.DateTimeFormat('es', { month: 'short' });
 
   function homeView(): void {
     const list = editions();
-    const storyPhoto = memories[1] ?? memories[0];
     const photos = list.reduce((sum, edition) => sum + edition.items.length, 0);
-    const days = daysTogether(memories);
+    const days = daysSince(site.firstPhoto);
+    const editorial = site.editorialPhoto;
     app.innerHTML = chrome(`
       ${introSection(list[0])}
-      ${marquee(['Play loud', 'Now or never', 'Archivo vivo', `${list.length} ediciones`, 'Sin permiso', 'Live forever'])}
+      ${marquee(['Play loud', 'Now or never', 'Archivo vivo', 'Don’t back down', 'Sin permiso', 'Live forever'])}
       <section class="manifesto" id="manifiesto">
         <div class="manifesto__copy reveal">
           <p class="label">Editorial <i aria-hidden="true">/</i> Carta de los editores</p>
-          <h2 class="quote">No queríamos una vida perfecta. <em>Queríamos una que sonara a nosotros.</em></h2>
-          <p>${escapeHtml(site.intro)} Cada fecha que subimos se convierte en una sección nueva de esta revista: su propio diseño, su propia portada, su propio ruido.</p>
+          <h2 class="quote">No quiero una vida perfecta. <em>Quiero una que suene a nosotros.</em></h2>
           <a class="button" href="#gira">Ver todas las fechas <span aria-hidden="true">↘</span></a>
         </div>
-        <a class="manifesto__photo reveal" href="#memory/${storyPhoto.id}">
-          <img src="${escapeHtml(storyPhoto.image)}" alt="${escapeHtml(storyPhoto.alt)}" loading="lazy" decoding="async">
-          <span class="label">${escapeHtml(storyPhoto.title)} — ${formatDate(storyPhoto.date, 'short')}</span>
-        </a>
+        <figure class="manifesto__photo reveal">
+          <img src="${import.meta.env.BASE_URL}${escapeHtml(editorial.src)}" alt="${escapeHtml(editorial.alt)}" loading="lazy" decoding="async" width="540" height="960">
+          <figcaption class="label">${escapeHtml(editorial.caption)}</figcaption>
+        </figure>
         <dl class="stats">
           <div><dt>Días desde la primera foto</dt><dd data-count-to="${days}">${days.toLocaleString('es')}</dd></div>
-          <div><dt>Ediciones</dt><dd data-count-to="${list.length}">${list.length}</dd></div>
           <div><dt>Fotos en el archivo</dt><dd data-count-to="${photos}">${photos}</dd></div>
-          <div><dt>Volumen</dt><dd>11</dd></div>
         </dl>
       </section>
       <section class="dates-section" id="gira" aria-labelledby="dates-title">
         <header class="section-head reveal">
           <p class="label">La gira <i aria-hidden="true">/</i> Fechas confirmadas</p>
           <h2 id="dates-title">Todas<br>las fechas.</h2>
-          <p>Cada fila es una sección de la revista. Pasa el cursor para ver la portada.</p>
+          ${list.length ? '<p>Cada fila es una sección de la revista. Pasa el cursor para ver la portada.</p>' : ''}
         </header>
-        <ol class="dates" data-dates>${list.map(edition => {
+        ${list.length ? '' : `<div class="empty-state reveal">
+          <p class="label">Aún no hay fechas</p>
+          <p class="empty-state__title">La gira empieza con la primera foto.</p>
+          <p>Cada fecha que crees en Backstage aparece aquí y se convierte en una edición de la revista.</p>
+          <a class="button button--accent" href="#admin">${signedIn ? '+ Crear la primera fecha' : 'Entrar a Backstage'}</a>
+        </div>`}
+        <ol class="dates" data-dates ${list.length ? '' : 'hidden'}>${list.map(edition => {
           const date = new Date(`${edition.date}T12:00:00`);
           return `<li><a href="#${edition.id}" data-preview="${escapeHtml(edition.items[0].image)}">
             <span class="dates__day">${edition.source === 'section' ? date.getDate() : escapeHtml(monthOnly.format(date).replace('.', ''))}</span>
@@ -113,11 +118,11 @@ const monthOnly = new Intl.DateTimeFormat('es', { month: 'short' });
         <img class="dates__preview" alt="" aria-hidden="true">
       </section>
       <div class="editions" id="ediciones">
-        <header class="section-head section-head--wide reveal">
+        ${list.length ? `<header class="section-head section-head--wide reveal">
           <p class="label">Ediciones <i aria-hidden="true">/</i> ${pad(list.length)} números publicados</p>
           <h2>Grandes<br>éxitos.</h2>
-          <p>Las fechas de Backstage eligen su plantilla: portada, mosaico, gira o desintegración.</p>
-        </header>
+          <p>Las fechas de Backstage eligen su plantilla: portada, mosaico, gira, desintegración o muro.</p>
+        </header>` : ''}
         ${list.map(editionSection).join(marquee(['Lado B', 'Siguiente pista', 'Play loud']))}
         <p class="gallery-status" role="status" ${galleryState === 'failed' ? '' : 'hidden'}>Las fotos de Backstage no están disponibles en este momento.</p>
       </div>
@@ -140,8 +145,10 @@ const monthOnly = new Intl.DateTimeFormat('es', { month: 'short' });
     const previous = items[(index - 1 + items.length) % items.length];
     const next = items[(index + 1) % items.length];
     app.innerHTML = chrome(`
-      <article class="photo-page" data-palette="${edition?.palette ?? 'sangre'}">
-        <figure class="photo-page__media"><img src="${escapeHtml(memory.image)}" alt="${escapeHtml(memory.alt)}"></figure>
+      <article class="photo-page${edition?.filter ? ` has-fx" style="--filter: ${escapeHtml(edition.filter)}` : ''}" data-palette="${edition?.palette ?? 'sangre'}">
+        <figure class="photo-page__media">${memory.video
+          ? `<video src="${escapeHtml(memory.video)}" poster="${escapeHtml(memory.image)}" controls playsinline preload="metadata" aria-label="${escapeHtml(memory.alt)}"></video>`
+          : `<img src="${escapeHtml(memory.image)}" alt="${escapeHtml(memory.alt)}">`}</figure>
         <div class="photo-page__copy">
           <a class="label back-link" href="#${edition?.id ?? 'ediciones'}">← ${edition ? `Nº${pad(edition.number)} ${escapeHtml(edition.title)}` : 'Volver a las ediciones'}</a>
           <p class="label">${pad(index + 1)} / ${pad(items.length)} <i aria-hidden="true">/</i> ${formatDate(memory.date)}${memory.location ? ` <i aria-hidden="true">/</i> ${escapeHtml(memory.location)}` : ''}</p>
@@ -169,9 +176,15 @@ const monthOnly = new Intl.DateTimeFormat('es', { month: 'short' });
         <p class="label">Álbum completo <i aria-hidden="true">/</i> ${list.length} fotos</p>
         <h1>Nuestras fotos.<br><em>Nuestro propio show.</em></h1>
       </section>
+      ${list.length ? '' : `<div class="empty-state empty-state--page">
+        <p class="empty-state__title">El álbum está vacío por ahora.</p>
+        <p>Las fotos que subas desde Backstage aparecen aquí, ordenadas por fecha.</p>
+        <a class="button button--accent" href="#admin">${signedIn ? '+ Subir fotos' : 'Entrar a Backstage'}</a>
+      </div>`}
       <div class="album-wall">${list.map((memory, index) => `
         <a class="tile reveal" href="#memory/${memory.id}" style="--i:${index % 6}">
           <img src="${escapeHtml(memory.image)}" alt="${escapeHtml(memory.alt)}" loading="lazy" decoding="async"${memory.width && memory.height ? ` width="${memory.width}" height="${memory.height}"` : ''}>
+          ${memory.video ? `<span class="tile__play label"><b aria-hidden="true">▶</b> ${clock(memory.duration)}<span class="sr-only"> de video</span></span>` : ''}
           <span class="tile__copy"><time class="label" datetime="${memory.date}">${formatDate(memory.date, 'short')}</time><strong>${escapeHtml(memory.title)}</strong></span>
         </a>`).join('')}
       </div>`, 'page');
@@ -356,7 +369,10 @@ const monthOnly = new Intl.DateTimeFormat('es', { month: 'short' });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && audio.isPlaying) audio.stop();
   });
+  // The song and a video with sound never play over each other.
+  addEventListener(videoSoundEvent, () => { if (audio.isPlaying) audio.stop(); });
   audio.onChange.addEventListener('change', () => {
+    if (audio.isPlaying) dispatchEvent(new Event(songEvent));
     document.querySelector<HTMLButtonElement>('[data-action="sound"]')?.setAttribute('aria-pressed', String(audio.isPlaying));
     const label = document.querySelector('[data-sound-label]');
     if (label) label.textContent = audio.isPlaying ? 'Pausar' : 'Sonido';

@@ -1,5 +1,6 @@
 import type { Memory } from './data/memories';
 import type { RequestedTemplate, Section, TemplateId } from './manualGallery';
+import { filterCss } from './filters';
 import { formatDate } from './utils';
 
 export const palettes = ['sangre', 'hueso', 'whisky', 'neon'] as const;
@@ -10,6 +11,9 @@ export const templateInfo: Record<TemplateId, { name: string; line: string }> = 
   mosaico: { name: 'Mosaico', line: 'Collage asimétrico: blanco y negro que estalla a color al pasar.' },
   gira: { name: 'Gira', line: 'Carrusel horizontal que se arrastra, ideal para series largas.' },
   desintegracion: { name: 'Desintegración', line: 'Cada foto se rompe en fragmentos y revela la siguiente.' },
+  muro: { name: 'Muro', line: 'Todas las fotos de fondo en mosaico y tus textos encima, a lo grande.' },
+  cine: { name: 'Cine', line: 'Un video en pantalla grande con pie de nota y lista si hay varios.' },
+  reels: { name: 'Reels', line: 'Videos verticales en fila, cada uno con su sonido y su nota.' },
 };
 
 export interface Edition {
@@ -26,6 +30,8 @@ export interface Edition {
   requested: RequestedTemplate;
   template: TemplateId;
   palette: Palette;
+  /** CSS filter for the section's photos; undefined keeps the palette's look. */
+  filter?: string;
   items: Memory[];
   source: 'section' | 'month';
 }
@@ -49,12 +55,23 @@ export function hashSeed(value: string): number {
 }
 
 /** How likely each layout is for a set of photos. Zero means the layout would look broken. */
-export function templateWeights(count: number, portraitShare = 0): Record<TemplateId, number> {
+export function templateWeights(count: number, portraitShare = 0, videos = 0, videoPortraitShare = 0): Record<TemplateId, number> {
+  // Dates with videos get a video layout; the photo layouts only show posters.
+  if (videos > 0) {
+    return {
+      portada: 0, mosaico: 0, gira: 0, desintegracion: 0, muro: 0,
+      cine: videos === 1 ? 6 : 3,
+      reels: videos < 2 ? 0 : videoPortraitShare > .5 ? 6 : 2,
+    };
+  }
   return {
     portada: count <= 1 ? 6 : count <= 3 ? 3 : count <= 6 ? 2 : 1,
     mosaico: count <= 1 ? 0 : count <= 2 ? 1 : count <= 8 ? 4 : 3,
     gira: count <= 2 ? 0 : count <= 4 ? 1 : 3 + (portraitShare > .5 ? 2 : 0),
     desintegracion: count <= 1 ? 3 : count <= 4 ? 3 : count <= 8 ? 2 : 1,
+    muro: count <= 3 ? 0 : count <= 6 ? 1 : count <= 12 ? 3 : 4,
+    cine: 0,
+    reels: 0,
   };
 }
 
@@ -64,9 +81,10 @@ export function portraitShare(items: Pick<Memory, 'width' | 'height'>[]): number
 }
 
 /** "Auto" picks a layout that fits the photos, with a seeded dice roll among the good options. */
-export function resolveTemplate(requested: RequestedTemplate, items: Pick<Memory, 'width' | 'height'>[], seed: number): TemplateId {
+export function resolveTemplate(requested: RequestedTemplate, items: Pick<Memory, 'width' | 'height' | 'video'>[], seed: number): TemplateId {
   if (requested !== 'auto') return requested;
-  const weights = Object.entries(templateWeights(items.length, portraitShare(items))) as [TemplateId, number][];
+  const videos = items.filter(item => item.video);
+  const weights = Object.entries(templateWeights(items.length, portraitShare(items), videos.length, portraitShare(videos))) as [TemplateId, number][];
   const total = weights.reduce((sum, [, weight]) => sum + weight, 0);
   let roll = seededRandom(seed)() * total;
   for (const [template, weight] of weights) {
@@ -117,6 +135,7 @@ export function buildEditions(memories: Memory[], sections: Section[] = []): Edi
       requested: section.template,
       template: resolveTemplate(section.template, items, section.seed),
       palette: paletteFor(section.seed),
+      filter: filterCss(section.filter, section.filterAmount),
       items,
       source: 'section',
     });

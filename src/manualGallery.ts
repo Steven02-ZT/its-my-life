@@ -1,6 +1,9 @@
 import type { Memory } from './data/memories';
+import { defaultFilter, defaultFilterAmount, isPhotoFilter, type PhotoFilter } from './filters';
 
-export const templateIds = ['portada', 'mosaico', 'gira', 'desintegracion'] as const;
+export const templateIds = ['portada', 'mosaico', 'gira', 'desintegracion', 'muro', 'cine', 'reels'] as const;
+/** Layouts built around video players. */
+export const videoTemplates = ['cine', 'reels'] as const satisfies readonly TemplateId[];
 export type TemplateId = typeof templateIds[number];
 export type RequestedTemplate = TemplateId | 'auto';
 
@@ -12,7 +15,13 @@ export interface UploadedPhoto {
   width?: number;
   height?: number;
   sectionId?: string;
+  kind?: 'video';
+  poster?: string;
+  duration?: number;
 }
+
+/** Shown for a video until (or if) it has a poster frame. */
+export const videoPlaceholder = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="160" height="90" fill="#141010"/><circle cx="80" cy="45" r="16" fill="none" stroke="#ef4b35" stroke-width="2"/><path d="M75 37v16l13-8z" fill="#ef4b35"/></svg>')}`;
 
 export interface Section {
   id: string;
@@ -23,6 +32,9 @@ export interface Section {
   location: string;
   template: RequestedTemplate;
   seed: number;
+  filter: PhotoFilter;
+  /** 0–100. */
+  filterAmount: number;
   createdAt: string;
 }
 
@@ -43,7 +55,10 @@ function isPhoto(value: unknown): value is UploadedPhoto {
     || url !== `/api/uploads/media/${id}` || !strictDate(date)) return false;
   return (!('width' in value) || (typeof value.width === 'number' && value.width > 0))
     && (!('height' in value) || (typeof value.height === 'number' && value.height > 0))
-    && (!('sectionId' in value) || value.sectionId === undefined || sectionId(value.sectionId));
+    && (!('sectionId' in value) || value.sectionId === undefined || sectionId(value.sectionId))
+    && (!('kind' in value) || value.kind === undefined || value.kind === 'video')
+    && (!('poster' in value) || value.poster === undefined || value.poster === `/api/uploads/poster/${id}`)
+    && (!('duration' in value) || value.duration === undefined || (typeof value.duration === 'number' && value.duration > 0));
 }
 
 function isSection(value: unknown): value is Section {
@@ -53,6 +68,16 @@ function isSection(value: unknown): value is Section {
     && ['title', 'kicker', 'text', 'location', 'createdAt'].every(key => typeof item[key] === 'string')
     && (item.template === 'auto' || templateIds.includes(item.template as TemplateId))
     && Number.isSafeInteger(item.seed);
+}
+
+/** Sections saved before filters existed keep the magazine look. */
+function withFilter(section: Section): Section {
+  const amount = section.filterAmount;
+  return {
+    ...section,
+    filter: isPhotoFilter(section.filter) ? section.filter : defaultFilter,
+    filterAmount: Number.isInteger(amount) && amount >= 0 && amount <= 100 ? amount : defaultFilterAmount,
+  };
 }
 
 export async function fetchGallery(signal?: AbortSignal): Promise<Gallery> {
@@ -68,7 +93,7 @@ export async function fetchGallery(signal?: AbortSignal): Promise<Gallery> {
     || !Array.isArray(gallery.photos) || !gallery.photos.every(isPhoto)) {
     throw new Error('Backstage devolvió un álbum no válido.');
   }
-  const sections = 'sections' in gallery && Array.isArray(gallery.sections) ? gallery.sections.filter(isSection) : [];
+  const sections = 'sections' in gallery && Array.isArray(gallery.sections) ? gallery.sections.filter(isSection).map(withFilter) : [];
   return { photos: gallery.photos, sections };
 }
 
@@ -87,7 +112,8 @@ export function archiveMemories(base: Memory[], photos: UploadedPhoto[], section
       date: photo.date,
       caption: section?.text || 'Una foto de nuestro álbum, publicada desde Backstage.',
       chapter: 'después',
-      image: photo.url,
+      image: photo.kind === 'video' ? photo.poster ?? videoPlaceholder : photo.url,
+      ...(photo.kind === 'video' ? { video: photo.url, ...(photo.duration ? { duration: photo.duration } : {}) } : {}),
       alt: section ? `${section.title}: ${photo.title}` : photo.title,
       location: section?.location || 'Nuestro álbum',
       demo: false,

@@ -20,12 +20,23 @@ export interface Memory {
   height?: number;
   /** Backstage date (section) this photo belongs to. */
   sectionId?: string;
+  /** For videos: the stream URL (`image` is then its poster) and length in seconds. */
+  video?: string;
+  duration?: number;
 }
 
 export const site = {
   title: 'It’s My Life',
   headline: 'La vida no espera permiso.',
   intro: 'Un archivo de nosotros: imperfecto, ruidoso y completamente nuestro.',
+  /** Day of our first photo: the "días desde la primera foto" counter starts here. */
+  firstPhoto: '2026-11-22',
+  /** Photo next to the editorial quote on the home page. */
+  editorialPhoto: {
+    src: 'images/manifesto.webp',
+    alt: 'Nosotros dos, abrazados y sonriendo, en una foto con fecha 27 de noviembre de 2026.',
+    caption: 'Nosotros — 27 nov 2026',
+  },
   url: 'https://steven02-zt.github.io/its-my-life/',
 };
 
@@ -95,7 +106,8 @@ export const demoMemories: Memory[] = [
 ];
 
 export const hasRepositoryPictures = pictureMemories.length > 0;
-export const memories: Memory[] = hasRepositoryPictures ? pictureMemories : demoMemories;
+/** The real archive only: the site starts empty until photos are uploaded. `demoMemories` stay for tests. */
+export const memories: Memory[] = pictureMemories;
 
 export const earliestMemory = (items: Memory[] = memories) =>
   [...items].sort((a, b) => a.date.localeCompare(b.date))[0];

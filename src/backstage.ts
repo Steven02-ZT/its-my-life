@@ -2,6 +2,8 @@ import type { Memory } from './data/memories';
 import { fetchGallery, templateIds, type Gallery, type RequestedTemplate, type Section, type TemplateId } from './manualGallery';
 import { resolveTemplate, templateInfo } from './editions';
 import { escapeHtml, formatDate } from './utils';
+import { clock, mediaCount } from './templates';
+import { defaultFilter, defaultFilterAmount, filterAdjustable, filterCss, filterName, isPhotoFilter, photoFilters, type PhotoFilter } from './filters';
 
 interface UploadStatus {
   configured: boolean;
@@ -11,7 +13,76 @@ interface UploadStatus {
   username?: string;
 }
 
-interface Picked { file: File; url: string; width?: number; height?: number }
+interface Picked {
+  file: File;
+  url: string;
+  width?: number;
+  height?: number;
+  /** Videos only: same object URL as `url` (marks it as video), length, poster frame and "pie de nota". */
+  video?: string;
+  duration?: number;
+  poster?: Blob;
+  posterUrl?: string;
+  caption?: string;
+  unplayable?: boolean;
+}
+
+const maxVideoBytes = 300 * 1024 * 1024;
+const videoMime: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
+const acceptMedia = 'image/*,.heic,.heif,video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm';
+/** The upload type for a video file, or undefined if it is not a video we take. */
+function videoType(file: File): string | undefined {
+  if (['video/mp4', 'video/quicktime', 'video/webm'].includes(file.type)) return file.type;
+  return videoMime[/\.(\w+)$/.exec(file.name)?.[1].toLowerCase() ?? ''];
+}
+
+/** Reads a video's size and length and grabs a poster frame, all in the browser. */
+function probeVideo(item: Picked): Promise<void> {
+  return new Promise(resolve => {
+    const video = document.createElement('video');
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timer);
+      video.removeAttribute('src');
+      video.load();
+      resolve();
+    };
+    const timer = window.setTimeout(done, 15_000);
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.onloadedmetadata = () => {
+      item.width = video.videoWidth || undefined;
+      item.height = video.videoHeight || undefined;
+      item.duration = Number.isFinite(video.duration) ? video.duration : undefined;
+      video.currentTime = Math.min(1, (item.duration ?? 3) / 3);
+    };
+    video.onseeked = () => {
+      const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight, 1));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+      try {
+        canvas.getContext('2d')!.drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(blob => {
+          if (blob) { item.poster = blob; item.posterUrl = URL.createObjectURL(blob); }
+          done();
+        }, 'image/jpeg', .82);
+      } catch {
+        done();
+      }
+    };
+    video.onerror = () => { item.unplayable = true; done(); };
+    video.src = item.url;
+  });
+}
+
+const forget = (item: Picked) => {
+  URL.revokeObjectURL(item.url);
+  if (item.posterUrl) URL.revokeObjectURL(item.posterUrl);
+};
 
 interface Options {
   onGallery: (gallery: Gallery) => void;
@@ -22,6 +93,9 @@ interface Options {
 const maxBatchBytes = 4_300_000;
 const maxBatchFiles = 30;
 const maxEdge = 2200;
+const sampleImage = `${import.meta.env.BASE_URL}images/demo-concert.webp`;
+/** Inline filter for a preview; "revista" falls back to the palette look from CSS. */
+const previewFilter = (filter: PhotoFilter, amount: number) => filterCss(filter, amount) ?? '';
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const today = () => {
   const now = new Date();
@@ -35,6 +109,9 @@ const thumbs: Record<TemplateId | 'auto', string> = {
   mosaico: '<i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i><i class="e"></i>',
   gira: '<i class="a"></i><i class="a"></i><i class="a"></i><i class="b"></i>',
   desintegracion: '<i class="a"></i>'.repeat(12),
+  muro: '<i class="a"></i>'.repeat(12) + '<b aria-hidden="true"></b>',
+  cine: '<i class="a"></i><i class="b"></i><i class="b"></i><i class="b"></i><u aria-hidden="true">▶</u>',
+  reels: '<i class="a"></i><i class="a"></i><i class="a"></i><u aria-hidden="true">▶</u>',
 };
 
 /** Downscale big photos in the browser so each request fits the function limit. */
@@ -112,7 +189,7 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
       <header class="page-hero page-hero--tight">
         <p class="label">Backstage <i aria-hidden="true">/</i> Sala de redacción</p>
         <h1>Sube el ruido.<br><em>Nosotros armamos la portada.</em></h1>
-        <p>Crea una nueva fecha, elige una de las cuatro plantillas o deja que la app tire los dados. Subes las fotos y la sección aparece en la revista.</p>
+        <p>Crea una nueva fecha, elige una de las cinco plantillas o deja que la app tire los dados. Subes las fotos y la sección aparece en la revista.</p>
       </header>
       <div data-region="body"><p class="label" role="status">Comprobando Backstage…</p></div>
       <p class="notice" data-region="notice" role="alert" hidden></p>
@@ -144,6 +221,35 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
     </fieldset>`;
   }
 
+  function filterPicker(): string {
+    return `<fieldset class="fx-picker"><legend class="label">Filtro de las fotos</legend>
+      <div class="fx-picker__grid">${photoFilters.map(id => `<label class="fx-option">
+        <input type="radio" name="filter" value="${id}" ${id === defaultFilter ? 'checked' : ''}>
+        <span class="fx-option__img"><img alt="" data-fx="${id}" src="${sampleImage}"></span>
+        <strong>${filterName(id)}</strong>
+      </label>`).join('')}</div>
+      <label class="fx-range"><span class="label">Intensidad <output data-fx-value>${defaultFilterAmount}</output>%</span>
+        <input type="range" name="filterAmount" min="0" max="100" step="1" value="${defaultFilterAmount}"></label>
+      <p class="hint">“Revista” usa el tratamiento de cada edición: blanco y negro que pasa a color con el cursor. Los demás filtros se ven siempre.</p>
+    </fieldset>`;
+  }
+
+  /** Repaints the filter swatches with the first chosen photo and the current intensity. */
+  function paintFilters(): void {
+    const form = root.querySelector<HTMLFormElement>('[data-form="new-date"]');
+    if (!form) return;
+    const range = form.querySelector<HTMLInputElement>('input[name="filterAmount"]')!;
+    const chosen = form.querySelector<HTMLInputElement>('input[name="filter"]:checked')?.value;
+    const amount = Number(range.value);
+    const source = picked[0]?.url ?? sampleImage;
+    form.querySelectorAll<HTMLImageElement>('img[data-fx]').forEach(img => {
+      if (img.getAttribute('src') !== source) img.src = source;
+      img.style.filter = previewFilter(img.dataset.fx as PhotoFilter, amount);
+    });
+    range.disabled = busy || !isPhotoFilter(chosen) || !filterAdjustable(chosen);
+    form.querySelector('[data-fx-value]')!.textContent = String(amount);
+  }
+
   function dashboard(): string {
     return `<div class="toolbar"><p class="label">Sesión activa <i aria-hidden="true">/</i> ${escapeHtml(status?.username ?? '')}</p>
         <button class="button button--small" type="button" data-click="logout">Cerrar sesión</button></div>
@@ -157,14 +263,15 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
           <label class="field field--wide"><span class="label">Texto</span><textarea name="text" maxlength="600" rows="3" placeholder="Lo que pasó esa noche, en una o dos líneas."></textarea></label>
         </div>
         ${templatePicker('template', 'auto')}
+        ${filterPicker()}
         <div class="dropzone" data-dropzone>
-          <input id="new-date-files" name="files" type="file" accept="image/*" multiple>
+          <input id="new-date-files" name="files" type="file" accept="${acceptMedia}" multiple>
           <label for="new-date-files"><span class="dropzone__icon" aria-hidden="true">↥</span>
-            <strong>Arrastra las fotos aquí</strong><span>o haz clic para elegirlas. JPG, PNG, WebP, AVIF, HEIC.</span></label>
+            <strong>Arrastra las fotos y videos aquí</strong><span>o haz clic para elegirlos. Fotos JPG, PNG, WebP, AVIF, HEIC · Videos MP4, MOV o WebM de hasta 300 MB.</span></label>
           <div class="dropzone__grid" data-region="picked"></div>
         </div>
         <div class="new-date__submit">
-          <p class="hint" data-region="hint">Elige fotos para ver qué plantilla escogería la app.</p>
+          <p class="hint" data-region="hint">Elige fotos o videos para ver qué plantilla escogería la app.</p>
           <button class="button button--accent" data-submit>Publicar nueva fecha</button>
         </div>
         <div class="progress" data-region="progress" hidden><i></i><span class="label"></span></div>
@@ -191,15 +298,21 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
       const photos = sectionPhotos(section);
       const resolved = resolveTemplate(section.template, photos, section.seed);
       return `<li data-section="${section.id}">
-        <span class="setlist__cover">${photos[0] ? `<img src="${escapeHtml(photos[0].image)}" alt="" loading="lazy">` : '<i aria-hidden="true">∅</i>'}</span>
+        <span class="setlist__cover">${photos[0] ? `<img src="${escapeHtml(photos[0].image)}" alt="" loading="lazy" style="filter: ${escapeHtml(previewFilter(section.filter, section.filterAmount))}">` : '<i aria-hidden="true">∅</i>'}</span>
         <div class="setlist__copy"><strong>${escapeHtml(section.title)}</strong>
-          <span class="label">${formatDate(section.date, 'short')} · ${photos.length} fotos · ${section.template === 'auto' ? `Auto → ${templateInfo[resolved].name}` : templateInfo[resolved].name}</span></div>
+          <span class="label">${formatDate(section.date, 'short')} · ${mediaCount(photos)} · ${section.template === 'auto' ? `Auto → ${templateInfo[resolved].name}` : templateInfo[resolved].name}</span></div>
         <div class="setlist__actions">
           <label class="sr-only" for="tpl-${section.id}">Plantilla de ${escapeHtml(section.title)}</label>
           <select id="tpl-${section.id}" data-change="template">${(['auto', ...templateIds] as const).map(id =>
             `<option value="${id}" ${id === section.template ? 'selected' : ''}>${id === 'auto' ? 'Auto' : templateInfo[id].name}</option>`).join('')}</select>
+          <label class="sr-only" for="fx-${section.id}">Filtro de ${escapeHtml(section.title)}</label>
+          <select id="fx-${section.id}" data-change="filter">${photoFilters.map(id =>
+            `<option value="${id}" ${id === section.filter ? 'selected' : ''}>${filterName(id)}</option>`).join('')}</select>
+          <label class="setlist__range" title="Intensidad del filtro"><span class="sr-only">Intensidad del filtro de ${escapeHtml(section.title)}</span>
+            <input type="range" min="0" max="100" step="1" value="${section.filterAmount}" data-change="filterAmount" ${filterAdjustable(section.filter) ? '' : 'disabled'}>
+            <output class="label">${section.filterAmount}%</output></label>
           <button class="button button--small" type="button" data-click="remix" title="Nueva tirada de dados: cambia paleta y, en Auto, la plantilla">⚄ Remezclar</button>
-          <label class="button button--small">+ Fotos<input type="file" accept="image/*" multiple data-change="add" hidden></label>
+          <label class="button button--small">+ Fotos / videos<input type="file" accept="${acceptMedia}" multiple data-change="add" hidden></label>
           <a class="button button--small" href="#ed-${section.id}">Ver</a>
           <button class="button button--small button--danger" type="button" data-click="delete-section">Borrar</button>
         </div>
@@ -221,17 +334,23 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
     const target = region('picked');
     const hint = region('hint');
     if (!target || !hint) return;
-    target.innerHTML = picked.map((item, index) => `<figure><img src="${item.url}" alt="">
+    paintFilters();
+    target.innerHTML = picked.map((item, index) => item.video ? `<figure class="picked-video${item.unplayable ? ' is-unplayable' : ''}">
+        ${item.posterUrl ? `<img src="${item.posterUrl}" alt="">` : '<span class="picked-video__empty" aria-hidden="true">▶</span>'}
+        <span class="picked-video__badge label">▶ ${item.duration ? clock(item.duration) : 'video'}</span>
+        <button type="button" data-click="unpick" data-index="${index}" aria-label="Quitar ${escapeHtml(item.file.name)}">×</button>
+        <input class="picked-video__note" data-caption="${index}" maxlength="140" placeholder="Pie de nota" value="${escapeHtml(item.caption ?? '')}" aria-label="Pie de nota de ${escapeHtml(item.file.name)}">
+      </figure>` : `<figure><img src="${item.url}" alt="">
       <button type="button" data-click="unpick" data-index="${index}" aria-label="Quitar ${escapeHtml(item.file.name)}">×</button></figure>`).join('');
     const choice = root.querySelector<HTMLInputElement>('[data-form="new-date"] input[name="template"]:checked')?.value as RequestedTemplate | undefined;
     if (!picked.length) {
-      hint.innerHTML = 'Elige fotos para ver qué plantilla escogería la app.';
+      hint.innerHTML = 'Elige fotos o videos para ver qué plantilla escogería la app.';
     } else if (!choice || choice === 'auto') {
       const resolved = resolveTemplate('auto', picked, seed);
-      hint.innerHTML = `${picked.length} ${picked.length === 1 ? 'foto' : 'fotos'} · La app eligió <strong>${templateInfo[resolved].name}</strong>
+      hint.innerHTML = `${mediaCount(picked)} · La app eligió <strong>${templateInfo[resolved].name}</strong>
         <button class="button button--small" type="button" data-click="reroll">⚄ Tirar otra vez</button>`;
     } else {
-      hint.innerHTML = `${picked.length} ${picked.length === 1 ? 'foto' : 'fotos'} · Plantilla <strong>${templateInfo[choice].name}</strong>`;
+      hint.innerHTML = `${mediaCount(picked)} · Plantilla <strong>${templateInfo[choice].name}</strong>`;
     }
   }
 
@@ -266,7 +385,7 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
     } catch (caught) {
       if (!signal.aborted) notify(caught instanceof Error ? caught.message : 'No se pudo completar la operación.', true);
     } finally {
-      if (!disposed) setBusy(false);
+      if (!disposed) { setBusy(false); paintFilters(); renderSections(); }
     }
   }
 
@@ -301,26 +420,90 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
     return { added, duplicates };
   }
 
-  function addFiles(list: FileList | File[]): void {
+  /** Turns chosen files into picked items; videos get probed for size, length and a poster. */
+  function pick(list: FileList | File[]): Picked[] {
+    const items: Picked[] = [];
+    let tooBig = 0;
     for (const file of list) {
-      if (!file.type.startsWith('image/') && !/\.(heic|heif)$/i.test(file.name)) continue;
+      const isVideo = Boolean(videoType(file));
+      if (!isVideo && !file.type.startsWith('image/') && !/\.(heic|heif)$/i.test(file.name)) continue;
+      if (isVideo && file.size > maxVideoBytes) { tooBig++; continue; }
       if (picked.some(item => item.file.name === file.name && item.file.size === file.size)) continue;
-      const item: Picked = { file, url: URL.createObjectURL(file) };
-      picked.push(item);
-      const probe = new Image();
-      probe.onload = () => { item.width = probe.naturalWidth; item.height = probe.naturalHeight; renderPicked(); };
-      probe.src = item.url;
+      const url = URL.createObjectURL(file);
+      const item: Picked = { file, url, ...(isVideo ? { video: url } : {}) };
+      items.push(item);
+      if (isVideo) void probeVideo(item).then(renderPicked);
+      else {
+        const probe = new Image();
+        probe.onload = () => { item.width = probe.naturalWidth; item.height = probe.naturalHeight; renderPicked(); };
+        probe.src = url;
+      }
     }
+    if (tooBig) notify(`${tooBig} ${tooBig === 1 ? 'video pesa' : 'videos pesan'} más de 300 MB. Recórtalos o expórtalos en 1080p.`, true);
+    return items;
+  }
+
+  function addFiles(list: FileList | File[]): void {
+    picked.push(...pick(list));
     if (picked.length > 150) {
-      picked.splice(150).forEach(item => URL.revokeObjectURL(item.url));
-      notify('Una fecha admite hasta 150 fotos por publicación.', true);
+      picked.splice(150).forEach(forget);
+      notify('Una fecha admite hasta 150 fotos y videos por publicación.', true);
     }
     renderPicked();
   }
 
   function clearPicked(): void {
-    picked.forEach(item => URL.revokeObjectURL(item.url));
+    picked.forEach(forget);
     picked = [];
+  }
+
+  async function sendPart(path: string, body: Blob, type: string): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await request(path, { method: 'POST', headers: { 'Content-Type': type }, body });
+        return;
+      } catch (error) {
+        if (attempt >= 3 || signal.aborted) throw error;
+        await new Promise(resolve => setTimeout(resolve, 800 * attempt));
+      }
+    }
+  }
+
+  /** Sends one video in parts (the function limit is ~6 MB per request), then its poster. */
+  async function uploadVideo(item: Picked, section: string, onProgress: (share: number) => void): Promise<void> {
+    if (!item.poster && !item.unplayable && item.duration === undefined) await probeVideo(item);
+    const { id, partSize, parts } = await postJSON<{ id: string; partSize: number; parts: number }>('/videos', {
+      section, name: item.file.name, type: videoType(item.file), size: item.file.size, title: item.caption?.trim() || undefined,
+    });
+    try {
+      for (let index = 0; index < parts; index++) {
+        await sendPart(`/videos/${id}/part/${index}`, item.file.slice(index * partSize, (index + 1) * partSize), 'application/octet-stream');
+        onProgress((index + 1) / parts);
+      }
+      if (item.poster) await sendPart(`/videos/${id}/poster`, item.poster, 'image/jpeg').catch(() => undefined);
+      await postJSON(`/videos/${id}/finish`, {
+        duration: item.duration,
+        width: item.width && Math.round(item.width),
+        height: item.height && Math.round(item.height),
+      });
+    } catch (error) {
+      await postJSON(`/videos/${id}/abort`, {}).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** Uploads photos (in batches) and then each video; returns how many were added. */
+  async function uploadMedia(items: Picked[], section: string): Promise<{ added: number; duplicates: number }> {
+    const photos = items.filter(item => !item.video), videos = items.filter(item => item.video);
+    const result = photos.length ? await upload(photos.map(item => item.file), section) : { added: 0, duplicates: 0 };
+    for (const [index, item] of videos.entries()) {
+      const label = `Video ${index + 1} de ${videos.length}`;
+      progress(0, 1, `${label}: preparando…`);
+      await uploadVideo(item, section, share => progress(share, 1, `${label}: ${Math.round(share * 100)}%`));
+      result.added++;
+    }
+    progress(1, 1, 'Listo.');
+    return result;
   }
 
   root.addEventListener('submit', event => {
@@ -337,19 +520,22 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
         return 'Sesión iniciada. Ya puedes crear fechas.';
       });
     } else if (form.dataset.form === 'new-date') {
-      if (!picked.length) { notify('Elige al menos una foto para la nueva fecha.', true); return; }
+      if (!picked.length) { notify('Elige al menos una foto o un video para la nueva fecha.', true); return; }
       void run(async () => {
         const template = (data.get('template') as RequestedTemplate | null) ?? 'auto';
         const { section } = await postJSON<{ section: Section }>('/sections', {
           title: data.get('title'), date: data.get('date'), location: data.get('location'),
           kicker: data.get('kicker'), text: data.get('text'), template, seed,
+          filter: data.get('filter') ?? defaultFilter, filterAmount: Number(data.get('filterAmount') ?? defaultFilterAmount),
         });
         let result: { added: number; duplicates: number };
+        let sentLabel = '';
         try {
-          result = await upload(picked.map(item => item.file), section.id);
+          result = await uploadMedia(picked, section.id);
+          sentLabel = mediaCount(picked);
         } catch (error) {
           await refreshGallery().catch(() => undefined);
-          throw new Error(`La fecha se creó, pero la subida se cortó: ${error instanceof Error ? error.message : 'error desconocido'}. Usa “+ Fotos” en el setlist para completarla.`);
+          throw new Error(`La fecha se creó, pero la subida se cortó: ${error instanceof Error ? error.message : 'error desconocido'}. Usa “+ Fotos / videos” en el setlist para completarla.`);
         }
         clearPicked();
         seed = randomSeed();
@@ -358,7 +544,7 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
         renderPicked();
         progress(0, 0, '');
         await refreshGallery();
-        return `“${section.title}” publicada con ${result.added} ${result.added === 1 ? 'foto' : 'fotos'}${result.duplicates ? ` (${result.duplicates} repetidas omitidas)` : ''}. Ábrela desde el setlist.`;
+        return `“${section.title}” publicada con ${result.duplicates ? `${result.added} archivos` : sentLabel}${result.duplicates ? ` (${result.duplicates} repetidas omitidas)` : ''}. Ábrela desde el setlist.`;
       });
     } else if (form.dataset.form === 'quick') {
       const files = data.getAll('files').filter((file): file is File => file instanceof File && file.size > 0);
@@ -381,6 +567,8 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
       target.value = '';
     } else if (target.matches('input[name="template"]')) {
       renderPicked();
+    } else if (target.matches('input[name="filter"]')) {
+      paintFilters();
     } else if (target.dataset.change) {
       const id = target.closest<HTMLElement>('[data-section]')?.dataset.section;
       if (!id) return;
@@ -390,15 +578,46 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
           await refreshGallery();
           return 'Plantilla actualizada.';
         });
-      } else if (target.dataset.change === 'add' && target instanceof HTMLInputElement && target.files?.length) {
-        const files = [...target.files];
+      } else if (target.dataset.change === 'filter' || target.dataset.change === 'filterAmount') {
+        const body = target.dataset.change === 'filter' ? { filter: target.value } : { filterAmount: Number(target.value) };
         void run(async () => {
-          const result = await upload(files, id);
-          progress(0, 0, '');
+          await postJSON(`/sections/${id}`, body);
           await refreshGallery();
-          return `${result.added} fotos añadidas.`;
+          return 'Filtro actualizado.';
+        });
+      } else if (target.dataset.change === 'add' && target instanceof HTMLInputElement && target.files?.length) {
+        const items = pick([...target.files]);
+        target.value = '';
+        if (!items.length) return;
+        void run(async () => {
+          try {
+            const result = await uploadMedia(items, id);
+            progress(0, 0, '');
+            await refreshGallery();
+            return `${result.added} ${result.added === 1 ? 'archivo añadido' : 'archivos añadidos'}.`;
+          } finally {
+            items.forEach(forget);
+          }
         });
       }
+    }
+  }, { signal });
+
+  // Live preview while dragging an intensity slider; the change event saves it.
+  root.addEventListener('input', event => {
+    const target = event.target as HTMLInputElement;
+    if (target.dataset.caption !== undefined) {
+      const item = picked[Number(target.dataset.caption)];
+      if (item) item.caption = target.value;
+    } else if (target.name === 'filterAmount') {
+      paintFilters();
+    } else if (target.dataset.change === 'filterAmount') {
+      const row = target.closest<HTMLElement>('[data-section]');
+      const section = gallery.sections.find(item => item.id === row?.dataset.section);
+      if (!row || !section) return;
+      row.querySelector('.setlist__range output')!.textContent = `${target.value}%`;
+      const cover = row.querySelector<HTMLImageElement>('.setlist__cover img');
+      if (cover) cover.style.filter = previewFilter(section.filter, Number(target.value));
     }
   }, { signal });
 
@@ -418,7 +637,7 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
       });
     } else if (action === 'unpick') {
       const [removed] = picked.splice(Number(target.dataset.index), 1);
-      if (removed) URL.revokeObjectURL(removed.url);
+      if (removed) forget(removed);
       renderPicked();
     } else if (action === 'reroll') {
       seed = randomSeed();

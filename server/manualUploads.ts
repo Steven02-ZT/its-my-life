@@ -5,6 +5,8 @@ import { unzipSync } from 'fflate';
 import { uploadConfiguration, requireUploadConfiguration } from './config';
 import { byteRange, cookie, cookieHeader, HttpError, randomToken, safeEqual, verifyMutation, digest } from './security';
 import { getJSON, setJSON, setBytes, store } from './storage';
+import { serveVideo, videoKeys } from './videoStream';
+import { defaultFilter, defaultFilterAmount, isPhotoFilter, type PhotoFilter } from '../src/filters';
 
 const SID = 'life_upload_session';
 const imagePattern = /\.(avif|gif|heic|heif|jpe?g|png|webp)$/i;
@@ -25,9 +27,18 @@ export interface ManualPhoto {
   uploadedAt: string;
   sourceDate: 'exif' | 'filename' | 'month' | 'upload' | 'section';
   sectionId?: string;
+  /** Set for videos, stored as `parts` blobs of `partSize` bytes under `key` (a prefix). */
+  kind?: 'video';
+  parts?: number;
+  partSize?: number;
+  duration?: number;
+  poster?: boolean;
 }
 
-export const sectionTemplates = ['portada', 'mosaico', 'gira', 'desintegracion'] as const;
+/** Every blob that belongs to a photo or video. */
+export const mediaKeys = (photo: ManualPhoto): string[] => photo.kind === 'video' ? videoKeys(photo) : [photo.key];
+
+export const sectionTemplates = ['portada', 'mosaico', 'gira', 'desintegracion', 'muro', 'cine', 'reels'] as const;
 export type SectionTemplate = typeof sectionTemplates[number] | 'auto';
 
 /** A dated chapter ("nueva fecha") created from Backstage with its own layout. */
@@ -40,14 +51,17 @@ export interface ManualSection {
   location: string;
   template: SectionTemplate;
   seed: number;
+  /** Photo filter for the whole section, and its intensity (0–100). */
+  filter?: PhotoFilter;
+  filterAmount?: number;
   createdAt: string;
   updatedAt: string;
 }
 
-interface ManualAlbum { photos: ManualPhoto[]; sections?: ManualSection[]; updatedAt?: string }
+export interface ManualAlbum { photos: ManualPhoto[]; sections?: ManualSection[]; updatedAt?: string }
 interface UploadSession { username: string; csrf: string; expiresAt: number }
 
-const albumKey = 'public/manual-album-v1';
+export const albumKey = 'public/manual-album-v1';
 const sessionKey = (token: string) => `private/upload-sessions/${digest(token)}`;
 
 export async function uploadStatus(request: Request) {
@@ -111,9 +125,10 @@ export async function publicManualGallery() {
     sections: [...album.sections ?? []].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
     photos: [...album.photos]
       .sort((a, b) => b.date.localeCompare(a.date) || b.uploadedAt.localeCompare(a.uploadedAt))
-      .map(({ key: _key, ...photo }) => ({
+      .map(({ key: _key, parts: _parts, partSize: _partSize, ...photo }) => ({
         ...photo,
         url: `/api/uploads/media/${encodeURIComponent(photo.id)}`,
+        ...(photo.kind === 'video' && photo.poster ? { poster: `/api/uploads/poster/${encodeURIComponent(photo.id)}` } : {}),
       })),
   };
 }
@@ -122,6 +137,7 @@ export async function manualMedia(request: Request, id: string): Promise<Respons
   const album = await getJSON<ManualAlbum>(albumKey) ?? { photos: [] };
   const photo = album.photos.find(item => item.id === id);
   if (!photo) throw new HttpError(404, 'Esta foto ya no está disponible.');
+  if (photo.kind === 'video') return serveVideo(request, photo);
   const bytes = await store().get(photo.key, { type: 'arrayBuffer' });
   if (!bytes) throw new HttpError(404, 'La foto no está disponible. Vuelve a subirla.');
   const range = byteRange(request.headers.get('range'), bytes.byteLength);
@@ -238,11 +254,11 @@ export async function deleteManualPhoto(request: Request, id: string) {
   album.photos = album.photos.filter(item => item.id !== id);
   album.updatedAt = new Date().toISOString();
   await setJSON(albumKey, album);
-  await store().delete(photo.key);
+  await Promise.all(mediaKeys(photo).map(key => store().delete(key)));
   return { ok: true };
 }
 
-const textField = (value: unknown, label: string, max: number, required = false): string => {
+export const textField = (value: unknown, label: string, max: number, required = false): string => {
   if (value === undefined || value === null) {
     if (required) throw new HttpError(400, `Falta ${label}.`);
     return '';
@@ -255,7 +271,7 @@ const textField = (value: unknown, label: string, max: number, required = false)
 };
 
 /** Validates the editable fields of a section. With `partial`, absent fields stay undefined. */
-export function parseSectionInput(body: unknown, partial = false): Partial<Pick<ManualSection, 'title' | 'date' | 'kicker' | 'text' | 'location' | 'template' | 'seed'>> {
+export function parseSectionInput(body: unknown, partial = false): Partial<Pick<ManualSection, 'title' | 'date' | 'kicker' | 'text' | 'location' | 'template' | 'seed' | 'filter' | 'filterAmount'>> {
   if (!body || typeof body !== 'object') throw new HttpError(400, 'Datos de la fecha no válidos.');
   const input = body as Record<string, unknown>;
   const result: ReturnType<typeof parseSectionInput> = {};
@@ -278,6 +294,15 @@ export function parseSectionInput(body: unknown, partial = false): Partial<Pick<
       throw new HttpError(400, 'Esa plantilla no existe.');
     }
     result.template = template as SectionTemplate;
+  }
+  if ('filter' in input) {
+    if (!isPhotoFilter(input.filter)) throw new HttpError(400, 'Ese filtro no existe.');
+    result.filter = input.filter;
+  }
+  if ('filterAmount' in input) {
+    const amount = input.filterAmount;
+    if (!Number.isInteger(amount) || (amount as number) < 0 || (amount as number) > 100) throw new HttpError(400, 'La intensidad va de 0 a 100.');
+    result.filterAmount = amount as number;
   }
   if ('seed' in input) {
     if (!Number.isSafeInteger(input.seed) || (input.seed as number) < 0) throw new HttpError(400, 'Semilla no válida.');
@@ -302,6 +327,8 @@ export async function createSection(request: Request) {
     location: fields.location ?? '',
     template: fields.template ?? 'auto',
     seed: fields.seed ?? randomBytes(4).readUInt32BE(),
+    filter: fields.filter ?? defaultFilter,
+    filterAmount: fields.filterAmount ?? defaultFilterAmount,
     createdAt: now,
     updatedAt: now,
   };
@@ -335,7 +362,7 @@ export async function deleteSection(request: Request, id: string) {
   album.photos = album.photos.filter(photo => photo.sectionId !== id);
   album.updatedAt = new Date().toISOString();
   await setJSON(albumKey, album);
-  await Promise.all(removed.map(photo => store().delete(photo.key)));
+  await Promise.all(removed.flatMap(mediaKeys).map(key => store().delete(key)));
   return { ok: true, removed: removed.length };
 }
 
@@ -346,7 +373,7 @@ async function uploadSession(request: Request): Promise<UploadSession | null> {
   return session && session.expiresAt > Date.now() ? session : null;
 }
 
-async function requireUploadSession(request: Request, mutation = false): Promise<UploadSession> {
+export async function requireUploadSession(request: Request, mutation = false): Promise<UploadSession> {
   const config = requireUploadConfiguration();
   const session = await uploadSession(request);
   if (!session) throw new HttpError(401, 'Inicia sesión en Backstage para subir recuerdos.');
@@ -380,7 +407,7 @@ function validCalendarDate(year: number, month: number, day: number): boolean {
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
 }
 
-function readableTitle(filename: string): string {
+export function readableTitle(filename: string): string {
   const base = filename.replace(/\.[^.]+$/, '').replace(/^\d{4}[-_]\d{2}[-_]\d{2}[-_\s]*/, '').replace(/[-_]+/g, ' ').trim();
   return base ? base.replace(/\b\p{L}/gu, letter => letter.toLocaleUpperCase('es')) : 'Nuevo recuerdo';
 }

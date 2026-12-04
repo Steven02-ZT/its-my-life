@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demoMemories } from './data/memories';
 import { archiveMemories, fetchGallery, fetchManualPhotos, type Section } from './manualGallery';
 import { buildEditions, resolveTemplate, templateWeights } from './editions';
+import { editionSection } from './templates';
 import { batches } from './backstage';
 
 const id = 'a'.repeat(64);
 const photo = { id, title: 'En el ensayo', date: '2026-01-17', url: `/api/uploads/media/${id}` };
 const section: Section = {
   id: 's-abcdefghijkl', title: 'Noche en vivo', date: '2026-03-14', kicker: 'En vivo', text: 'Sudor y luces.',
-  location: 'CDMX', template: 'auto', seed: 42, createdAt: '2026-03-15T00:00:00Z',
+  location: 'CDMX', template: 'auto', seed: 42, filter: 'revista', filterAmount: 70, createdAt: '2026-03-15T00:00:00Z',
 };
 const sectionPhoto = (n: number) => ({ id: String(n).repeat(64).slice(0, 64), title: `Foto ${n}`, date: '2026-03-14', url: '', sectionId: section.id });
 
@@ -33,9 +34,22 @@ describe('template director', () => {
     expect(resolveTemplate('gira', [], 1)).toBe('gira');
   });
 
+  it('renders the Muro wall full of tiles and the copy on top', () => {
+    const photos = [1, 2, 3, 4, 5].map(sectionPhoto);
+    const wall = { ...section, template: 'muro' as const, title: 'Cada foto <cuenta>' };
+    const [edition] = buildEditions(archiveMemories([], photos, [wall]), [wall]);
+    const html = editionSection(edition);
+    expect(edition.template).toBe('muro');
+    expect(html.match(/class="wall__tile"/g)).toHaveLength(36);
+    expect(html).toContain('Cada foto &lt;cuenta&gt;');
+    expect(html).toContain('Ver las 5 fotos');
+  });
+
   it('never picks layouts that break with too few photos', () => {
     expect(templateWeights(1).mosaico).toBe(0);
     expect(templateWeights(2).gira).toBe(0);
+    expect(templateWeights(3).muro).toBe(0);
+    expect(templateWeights(20).muro).toBeGreaterThan(templateWeights(20).portada);
     for (let seed = 0; seed < 200; seed++) {
       expect(['portada', 'desintegracion']).toContain(resolveTemplate('auto', [{}], seed));
     }
@@ -59,6 +73,14 @@ describe('editions', () => {
     ]);
     expect(editions[0].id).toBe(`ed-${section.id}`);
     expect(editions[1].id).toBe('ed-2026-01');
+  });
+
+  it('carries the section filter into its edition', () => {
+    const photos = [sectionPhoto(1)];
+    const plain = buildEditions(archiveMemories([], photos, [section]), [section]);
+    expect(plain[0].filter).toBeUndefined();
+    const sepia = { ...section, filter: 'sepia' as const, filterAmount: 30 };
+    expect(buildEditions(archiveMemories([], photos, [sepia]), [sepia])[0].filter).toBe('sepia(0.3)');
   });
 
   it('keeps a month look when photos are added and skips empty dates', () => {
@@ -93,5 +115,46 @@ describe('upload batching', () => {
     const file = (bytes: number) => new File([new Uint8Array(bytes)], 'x.jpg');
     expect(batches([file(3_000_000), file(1_000_000), file(1_000_000)]).map(group => group.length)).toEqual([2, 1]);
     expect(batches(Array.from({ length: 31 }, () => file(10))).map(group => group.length)).toEqual([30, 1]);
+  });
+});
+
+describe('videos', () => {
+  const clip = (n: number, portrait = false) => ({
+    id: String(n).repeat(64).slice(0, 64), title: `Clip ${n}`, date: '2026-03-14', url: `/api/uploads/media/${String(n).repeat(64).slice(0, 64)}`,
+    kind: 'video' as const, duration: 12, width: portrait ? 720 : 1280, height: portrait ? 1280 : 720, sectionId: section.id,
+  });
+
+  it('accepts video entries from the gallery and keeps their poster', async () => {
+    const video = { ...clip(7), poster: `/api/uploads/poster/${'7'.repeat(64)}` };
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({ photos: [video], sections: [section] }))
+      .mockResolvedValueOnce(Response.json({ photos: [{ ...clip(8), poster: 'https://evil.test/x.jpg' }], sections: [section] })));
+    const gallery = await fetchGallery();
+    expect(gallery.photos).toEqual([video]);
+    await expect(fetchGallery()).rejects.toThrow('no válido');
+    const [memory] = archiveMemories([], gallery.photos, gallery.sections);
+    expect(memory).toMatchObject({ video: video.url, image: video.poster, duration: 12 });
+  });
+
+  it('gives dates with videos a video layout', () => {
+    expect(templateWeights(3, 0, 1)).toMatchObject({ cine: 6, reels: 0, mosaico: 0 });
+    expect(templateWeights(3, 1, 3, 1).reels).toBeGreaterThan(templateWeights(3, 1, 3, 1).cine);
+    expect(templateWeights(8).cine).toBe(0);
+    const memories = archiveMemories([], [clip(1, true), clip(2, true), clip(3, true)], [section]);
+    for (let seed = 0; seed < 50; seed++) expect(['cine', 'reels']).toContain(resolveTemplate('auto', memories, seed));
+  });
+
+  it('renders players with captions, and a playlist for several videos', () => {
+    const cine = { ...section, template: 'cine' as const };
+    const [edition] = buildEditions(archiveMemories([], [clip(1), clip(2), sectionPhoto(3)], [cine]), [cine]);
+    const html = editionSection(edition);
+    expect(html.match(/data-player>/g)).toHaveLength(1);
+    expect(html.match(/data-cine-go=/g)).toHaveLength(2);
+    expect(html).toContain('muted playsinline loop');
+    expect(html).toContain('2 videos · 1 foto');
+    expect(html).toContain('contact-strip--after');
+    const reels = { ...section, template: 'reels' as const };
+    const [row] = buildEditions(archiveMemories([], [clip(1, true), clip(2, true)], [reels]), [reels]);
+    expect(editionSection(row).match(/data-player>/g)).toHaveLength(2);
   });
 });

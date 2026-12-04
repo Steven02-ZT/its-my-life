@@ -52,6 +52,11 @@ describe('dated sections API', () => {
     expect(() => parseSectionInput({ title: '', date: '2026-02-01' })).toThrow('título');
     expect(() => parseSectionInput({ title: 'x', date: '2026-02-01', template: 'plantilla-rara' })).toThrow('plantilla');
     expect(parseSectionInput({ template: 'auto' }, true)).toEqual({ template: 'auto' });
+    expect(parseSectionInput({ template: 'muro' }, true)).toEqual({ template: 'muro' });
+    expect(parseSectionInput({ filter: 'sepia', filterAmount: 40 }, true)).toEqual({ filter: 'sepia', filterAmount: 40 });
+    expect(() => parseSectionInput({ filter: 'url(evil)' }, true)).toThrow('filtro');
+    expect(() => parseSectionInput({ filterAmount: 101 }, true)).toThrow('0 a 100');
+    expect(() => parseSectionInput({ filterAmount: 2.5 }, true)).toThrow('0 a 100');
   });
 
   it('requires a Backstage session to create a date', async () => {
@@ -63,7 +68,7 @@ describe('dated sections API', () => {
     const created = await authorized('/sections', JSON.stringify({ title: 'Noche en vivo', date: '2026-03-14', template: 'auto', location: 'CDMX' }));
     expect(created.status).toBe(201);
     const { section } = await created.json();
-    expect(section).toMatchObject({ title: 'Noche en vivo', template: 'auto', location: 'CDMX' });
+    expect(section).toMatchObject({ title: 'Noche en vivo', template: 'auto', location: 'CDMX', filter: 'revista', filterAmount: 70 });
     expect(section.id).toMatch(/^s-\w{12}$/);
 
     const form = new FormData();
@@ -82,6 +87,8 @@ describe('dated sections API', () => {
 
     const remixed = await (await authorized(`/sections/${section.id}`, JSON.stringify({ template: 'mosaico', remix: true }))).json();
     expect(remixed.section.template).toBe('mosaico');
+    const filtered = await (await authorized(`/sections/${section.id}`, JSON.stringify({ filter: 'noir', filterAmount: 25 }))).json();
+    expect(filtered.section).toMatchObject({ filter: 'noir', filterAmount: 25, template: 'mosaico' });
     expect(remixed.section.title).toBe('Noche en vivo');
 
     const removed = await (await authorized(`/sections/${section.id}/delete`, '{}')).json();

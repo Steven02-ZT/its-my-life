@@ -15,6 +15,12 @@ export function formatDate(value: string, style: 'short' | 'long' = 'long'): str
   }).format(parseLocalDate(value));
 }
 
+/** Whole days from a YYYY-MM-DD date until today (never negative). */
+export function daysSince(date: string, now = new Date()): number {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(0, Math.round((today.getTime() - parseLocalDate(date).getTime()) / DAY));
+}
+
 export function daysTogether(memories: Memory[], now = new Date()): number {
   if (!memories.length) return 0;
   const earliest = parseLocalDate(memories.reduce((a, b) => a.date < b.date ? a : b).date);

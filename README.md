@@ -37,7 +37,7 @@ El video original no hace falta en el repositorio.
 
 En [Backstage](https://its-my-life-luv.netlify.app/#admin), con la sesión
 iniciada, el formulario **Nueva fecha** pide título, fecha, lugar, antetítulo y
-un texto corto. Luego eliges una de cuatro plantillas:
+un texto corto. Luego eliges una de cinco plantillas:
 
 | Plantilla | Cómo se ve |
 | --- | --- |
@@ -45,6 +45,7 @@ un texto corto. Luego eliges una de cuatro plantillas:
 | **Mosaico** | Collage asimétrico en blanco y negro que pasa a color al pasar el cursor. |
 | **Gira** | Carrusel horizontal que se arrastra, con flechas y barra de progreso. |
 | **Desintegración** | Cada foto se rompe en fragmentos y revela la siguiente (al pasar el cursor, con el botón **Romper** o sola cada pocos segundos). |
+| **Muro** | Un mosaico con todas las fotos cubre el fondo (si son pocas, se repiten) y encima van el título, el antetítulo y el texto de la fecha. Al pasar el cursor, cada foto se enciende. La app lo elige con 4 fotos o más. |
 | **Sorpréndeme** | La app elige según la cantidad y la orientación de las fotos, con un toque de azar. Puedes volver a tirar los dados antes de publicar. |
 
 Arrastra las fotos y pulsa **Publicar nueva fecha**. El navegador reduce las
@@ -56,6 +57,23 @@ paleta y, en modo automático, nueva plantilla), añadir más fotos, ver la
 sección o borrarla junto con sus fotos. Las fotos sin fecha propia, como las de
 `pictures/` o la carga rápida, siguen agrupándose por mes como ediciones
 automáticas.
+
+### Videos
+
+En **Nueva fecha** (y con **+ Fotos / videos** del setlist) puedes subir videos **MP4, MOV o WebM de hasta 300 MB**, cada uno con su **pie de nota**. El navegador saca la portada y la duración; el video se sube en partes de 4 MB (el límite de Netlify por envío es ~6 MB) y se reproduce por rangos, como un streaming.
+
+| Plantilla | Qué hace |
+| --- | --- |
+| **Cine** | Un video grande con su pie de nota; si hay varios, una lista al lado para cambiar entre ellos. Las fotos de la fecha van en una tira debajo. |
+| **Reels** | Videos verticales en fila, cada uno con su nota. |
+
+Los videos se reproducen solos y **sin sonido** cuando entran en pantalla y se pausan al salir. Cada uno tiene botón de sonido (solo suena uno a la vez y la canción del sitio se pausa), barra para adelantar y pantalla completa. Con **Sorpréndeme**, una fecha con videos elige Cine o Reels (Reels si son verticales).
+
+Para que se vean en todos los navegadores, sube **MP4 (H.264)**. Los MOV del iPhone en HEVC solo se ven en Safari: en *Ajustes → Cámara → Formatos* elige “Más compatible”. Ten en cuenta que los videos ocupan almacenamiento y ancho de banda de tu plan de Netlify.
+
+### Filtros por fecha
+
+Cada fecha tiene un **filtro de fotos** con una barra de **intensidad** (0–100): Blanco y negro, Noir, Sepia, Vintage, Cálido, Frío, Saturado, Lavado, Contraste, Rojo sangre, Psicodelia, Negativo, Rayos X y Sueño, todos hechos con CSS. Se elige al crear la fecha (con vista previa sobre tu primera foto) y se cambia después desde el setlist. “Revista” mantiene el tratamiento de la paleta y “Sin filtro” muestra las fotos tal cual. Los filtros están en `src/filters.ts`.
 
 ## Subir fotos desde la web
 

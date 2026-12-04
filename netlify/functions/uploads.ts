@@ -12,6 +12,7 @@ import {
   uploadLogout,
   uploadStatus,
 } from '../../server/manualUploads';
+import { abortVideo, finishVideo, startVideo, uploadVideoPart, uploadVideoPoster, videoPoster } from '../../server/videos';
 
 const json = (value: unknown, status = 200) => Response.json(value, {
   status,
@@ -27,6 +28,15 @@ export default async function handler(request: Request): Promise<Response> {
     if (request.method === 'POST' && path === '/auth/logout') return await uploadLogout(request);
     if (request.method === 'POST' && path === '/import') return json(await importManualFiles(request), 201);
     if (request.method === 'POST' && path === '/sections') return json(await createSection(request), 201);
+    if (request.method === 'POST' && path === '/videos') return json(await startVideo(request), 201);
+    const video = /^\/videos\/([a-f0-9]{64})\/(part\/(\d{1,3})|poster|finish|abort)$/.exec(path);
+    if (request.method === 'POST' && video) {
+      if (video[3] !== undefined) return json(await uploadVideoPart(request, video[1], Number(video[3])));
+      if (video[2] === 'poster') return json(await uploadVideoPoster(request, video[1]));
+      if (video[2] === 'finish') return json(await finishVideo(request, video[1]), 201);
+      return json(await abortVideo(request, video[1]));
+    }
+    if (['GET', 'HEAD'].includes(request.method) && path.startsWith('/poster/')) return await videoPoster(path.slice('/poster/'.length));
     const section = /^\/sections\/(s-[\w]{12})(\/delete)?$/.exec(path);
     if (request.method === 'POST' && section) {
       return json(section[2] ? await deleteSection(request, section[1]) : await updateSection(request, section[1]));
