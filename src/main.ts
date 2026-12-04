@@ -1,10 +1,13 @@
 import './styles.css';
-import { chapters, hasRepositoryPictures, memories, site } from './data/memories';
+import './studio.css';
+import { memories as baseMemories, site } from './data/memories';
 import type { Memory } from './data/memories';
 import { LifeAudio } from './music';
 import { daysTogether, escapeHtml, formatDate, memoryUrl } from './utils';
 import { mountDriveAlbum } from './driveAlbum';
 import { generateCarousel } from './carousel';
+import { archiveMemories, fetchManualPhotos, type UploadedPhoto } from './manualGallery';
+import { monthlyIssues } from './visualDirector';
 
 const appElement = document.querySelector<HTMLDivElement>('#app');
 if (!appElement) throw new Error('No se encontró el contenedor de la aplicación.');
@@ -13,29 +16,29 @@ const app: HTMLDivElement = appElement;
   const audio = new LifeAudio();
   let disposeAlbum: (() => void) | undefined;
   let route = '';
+  let memories = archiveMemories(baseMemories, []);
+  let galleryState: 'loading' | 'ready' | 'failed' = 'loading';
+  let galleryRequest: AbortController | undefined;
+  let revealObserver: IntersectionObserver | undefined;
 
-  function memoryCard(memory: Memory, index: number): string {
+  function memoryCard(memory: Memory): string {
     return `
-      <a class="memory-card memory-card--${index % 3}" href="#memory/${memory.id}" aria-label="Ver ${escapeHtml(memory.title)}">
-        <div class="memory-card__image">
-          <img src="${memory.image}" alt="${escapeHtml(memory.alt)}" loading="lazy" width="1200" height="800">
-          <span class="memory-card__number">${String(index + 1).padStart(2, '0')}</span>
-        </div>
-        <div class="memory-card__content">
-          <p class="eyebrow">${formatDate(memory.date, 'short')} · ${escapeHtml(memory.location)}</p>
-          <h3>${escapeHtml(memory.title)}</h3>
-          <span class="memory-card__arrow" aria-hidden="true">✳</span>
-        </div>
+      <a class="studio-tile" href="#memory/${memory.id}">
+        <img src="${escapeHtml(memory.image)}" alt="${escapeHtml(memory.alt)}" loading="lazy" decoding="async">
+        <div class="studio-tile__copy"><time datetime="${memory.date}">${formatDate(memory.date, 'short')}</time>
+          <h4>${escapeHtml(memory.title)}</h4></div>
+        <span class="studio-tile__arrow" aria-hidden="true">↗</span>
       </a>`;
   }
 
   function chrome(content: string, current: 'home' | 'memory' | 'admin' | 'album' = 'home'): string {
     return `
-      <header class="site-header">
+      <header class="site-header${current === 'home' ? ' site-header--studio' : ''}">
         <a class="wordmark" href="#top" aria-label="${site.title}, inicio">
-          <strong>IT’S MY LIFE<span class="brand-star" aria-hidden="true">★</span></strong><span>${site.names} <b class="wordmark__edition">/ ED. 001</b></span>
+          <strong>IT’S MY LIFE<span class="brand-star" aria-hidden="true">★</span></strong><span>${site.names}</span>
         </a>
         <nav aria-label="Navegación principal">
+          <a class="nav-story" href="#story">Nuestra historia</a>
           <a href="#timeline" ${current === 'home' ? '' : 'data-home-link'}>Archivo</a>
           <a href="#chapters" ${current === 'home' ? '' : 'data-home-link'}>Capítulos</a>
           <a href="#album">Nuestro álbum</a><a href="#admin" class="nav-admin">Subir recuerdos</a>
@@ -48,83 +51,69 @@ const app: HTMLDivElement = appElement;
       <main id="main">${content}</main>
       <footer class="site-footer">
         <a class="wordmark" href="#top"><strong>IT’S MY LIFE<span class="brand-star" aria-hidden="true">★</span></strong><span>Una historia, todavía escribiéndose.</span></a>
-        <p>© ${new Date().getFullYear()} ${site.names}<br><span>${hasRepositoryPictures ? 'Fotos del archivo en GitHub.' : 'Archivo de demostración · Fotos e historias de muestra.'}</span></p>
+        <p>© ${new Date().getFullYear()} ${site.names}<br><span>Archivo fotográfico personal.</span></p>
         <a href="#admin">Subir recuerdos</a>
       </footer>`;
   }
 
   function homeView(): void {
+    const issues = monthlyIssues(memories);
+    const latest = issues[0];
+    const cover = latest.items[0];
+    const storyPhoto = memories[1] ?? cover;
+    const sample = cover.demo;
     app.innerHTML = chrome(`
-      <section id="top" class="hero">
-        <div class="hero__art" aria-hidden="true"></div>
-        <div class="hero-poster" aria-hidden="true">
-          <span class="poster-top">ALV + SOFÍA / LIVE FOREVER</span>
-          <div class="vinyl"><div class="vinyl-label"><span>IT’S MY LIFE</span><b>A + S</b><small>33⅓ RPM / SIDE A</small></div></div>
-          <span class="poster-lightning">ϟ</span>
-          <span class="poster-sticker">MUCHO RUIDO.<br>MUCHA VIDA.</span>
-          <span class="poster-bottom">NUESTRA HISTORIA<br><strong>SIN BAJAR EL VOLUMEN.</strong></span>
-        </div>
-        <div class="hero__copy reveal">
-          <p class="eyebrow">Amor, carretera & rock n’ roll</p>
-          <h1>IT’S <em>MY</em><br><span class="hero-life">LIFE<span class="title-star" aria-hidden="true">★</span></span></h1>
-          <div class="hero__bottom">
+      <section id="top" class="studio-cover" data-style="${latest.direction.style}">
+        <img class="studio-cover__image" src="${escapeHtml(cover.image)}" alt="${escapeHtml(cover.alt)}" fetchpriority="high">
+        <div class="studio-cover__frame">
+          <div class="studio-cover__content">
+            <p class="studio-label">${sample ? 'Edición de muestra' : 'Edición en curso'} / ${latest.label}</p>
+            <h1>La vida no<br>pide permiso<span>.</span></h1>
             <p>${site.intro}</p>
-            <div class="hero-actions"><a class="button" href="#timeline">Explorar el archivo</a><a class="hero-backstage" href="#album">Abrir nuestro álbum</a></div>
+            <a class="studio-link studio-link--outline" href="#timeline">Explorar el archivo <span aria-hidden="true">↗</span></a>
           </div>
+          <a class="studio-cover__folio" href="#memory/${cover.id}">
+            <span class="studio-label">01 / Fotograma de portada</span>
+            <strong>${escapeHtml(cover.title)}</strong><span aria-hidden="true">↗</span>
+          </a>
         </div>
-        <p class="hero__side">Una vida. Nuestro propio soundtrack.</p>
-        <p class="hero-footnote">${site.names} <span>★</span> ${hasRepositoryPictures ? 'Archivo real desde GitHub' : 'Contenido de muestra'}</p>
+        <a class="studio-cover__scroll studio-label" href="#story">Desliza <span aria-hidden="true">↓</span></a>
       </section>
-      <div class="marquee" aria-hidden="true"><div>LONG LIVE THE MEMORIES ★ AMOR SIN GUION ★ ROCK N’ ROLL PARA DOS ★ &nbsp; LONG LIVE THE MEMORIES ★ AMOR SIN GUION ★ ROCK N’ ROLL PARA DOS ★ &nbsp;</div></div>
-      <section class="manifesto section-pad reveal">
-        <p class="section-kicker">01 / MANIFIESTO</p>
-        <h2>NO NECESITAMOS<br><span>UNA VIDA PERFECTA.</span><br>SÍ UNA QUE SEA NUESTRA.</h2>
-        <p>Esto empezó con una foto. Después vino otra, y otra. Sin saberlo, estábamos construyendo un lugar al que volver.</p>
-      </section>
-      <section class="counter-block reveal" aria-label="Días juntos">
-        <p>Desde ${hasRepositoryPictures ? 'la primera foto del archivo' : 'la primera memoria de muestra'}</p>
-        <strong data-counter="${daysTogether(memories)}">${daysTogether(memories).toLocaleString('es')}</strong>
-        <span>días eligiéndonos</span>
-      </section>
-      <section id="timeline" class="archive section-pad">
-        <div class="section-heading reveal">
-          <p class="section-kicker">02 / TIMELINE</p>
-          <h2>NUESTRO<br>GREATEST HITS<span>.</span></h2>
-          <p>Una selección de momentos que no quieren quedarse quietos.</p>
+      <section id="story" class="studio-story" data-style="${latest.direction.style}">
+        <img src="${escapeHtml(storyPhoto.image)}" alt="" loading="lazy" decoding="async">
+        <div class="studio-story__copy">
+          <p class="studio-label">01 / Manifiesto</p>
+          <h2>No queríamos una vida perfecta. Queríamos una que sonara a nosotros.</h2>
+          <a class="studio-link" href="#chapters">Ver capítulos <span aria-hidden="true">↗</span></a>
         </div>
-        <div class="timeline-list">
-          ${memories.map((memory, index) => `
-            <article class="timeline-row reveal">
-              <div class="timeline-date"><span>${memory.date.slice(0, 4)}</span><time datetime="${memory.date}">${formatDate(memory.date, 'short')}</time></div>
-              <a href="#memory/${memory.id}" class="timeline-photo"><img src="${memory.image}" alt="${escapeHtml(memory.alt)}" loading="lazy"></a>
-              <div class="timeline-copy"><p class="eyebrow">${chapters.find(chapter => chapter.id === memory.chapter)?.title}</p><h3>${escapeHtml(memory.title)}</h3><p>${escapeHtml(memory.caption)}</p><a href="#memory/${memory.id}">Abrir memoria</a></div>
-              <span class="timeline-number">${String(index + 1).padStart(2, '0')}</span>
-            </article>`).join('')}
-        </div>
+        <p class="studio-counter"><strong>${daysTogether(memories).toLocaleString('es')}</strong>
+          Días desde ${sample ? 'la primera foto de muestra' : 'la primera foto del archivo'}.</p>
       </section>
-      <section class="mosaic section-pad">
-        <div class="section-heading reveal">
-          <p class="section-kicker">03 / FRAGMENTOS</p>
-          <h2>EL LADO B.<br>LO QUE NOS HACE<span>.</span></h2>
+      <section id="timeline" class="studio-archive" aria-labelledby="archive-title">
+        <div class="studio-intro">
+          <div><p class="studio-label">02 / Archivo fotográfico</p><h2 id="archive-title">Grandes éxitos.</h2></div>
+          <p>Un negativo a la vez. Cada mes, un capítulo nuevo.</p>
         </div>
-        <div class="mosaic-grid">${memories.map(memoryCard).join('')}</div>
-      </section>
-      <section id="chapters" class="chapters section-pad">
-        <div class="section-heading reveal"><p class="section-kicker">04 / CAPÍTULOS</p><h2>CUATRO ERAS.<br>UNA MISMA CANCIÓN<span>.</span></h2></div>
-        <div class="chapter-list">
-          ${chapters.map(chapter => {
-            const chapterMemories = memories.filter(memory => memory.chapter === chapter.id);
-            return `<article class="chapter reveal">
-              <span>${chapter.index}</span><h3>${chapter.title}</h3><p>${chapter.note}</p>
-              <ul>${chapterMemories.map(memory => `<li><a href="#memory/${memory.id}">${memory.title}</a></li>`).join('')}</ul>
-            </article>`;
-          }).join('')}
+        ${issues.map(({ month, label, direction, items }, index) => `
+          <section class="studio-issue" id="issue-${month}" data-style="${direction.style}" aria-label="${label}">
+            <header><div><p class="studio-label">${String(issues.length - index).padStart(2, '0')} / ${label}</p>
+              <h3>${direction.name}</h3></div><p>${direction.line}</p>
+              <span class="studio-label">${items.length} ${items.length === 1 ? 'recuerdo' : 'recuerdos'}</span></header>
+            <div class="studio-mosaic" data-layout="${direction.layout}" data-count="${Math.min(items.length, 3)}">${items.map(memoryCard).join('')}</div>
+          </section>`).join('')}
+        <p class="studio-gallery-status" role="status" ${galleryState === 'failed' ? '' : 'hidden'}>Las fotos de Backstage no están disponibles en este momento.</p>
+        <div class="studio-index" id="chapters">
+          <p class="studio-label">03 / Hemeroteca</p>
+          <h2>Índice de capítulos</h2>
+          <ul>${issues.map(({ month, label, direction, items }, index) => `<li><a href="#issue-${month}">
+            <span>${String(issues.length - index).padStart(2, '0')}</span><strong>${direction.name}</strong>
+            <span>${label}</span><span>${items.length}</span><span aria-hidden="true">↗</span></a></li>`).join('')}</ul>
         </div>
       </section>
-      <section class="ending section-pad reveal">
-        <p class="eyebrow">TO BE CONTINUED…</p>
-        <h2>LA MEJOR PARTE<br>TODAVÍA NO<br><em>HA PASADO.</em></h2>
-        <a href="#album">Abrir nuestro álbum</a>
+      <section class="studio-outro">
+        <p class="studio-label">04 / Pista oculta</p>
+        <h2>La mejor parte<br>todavía no ha pasado.</h2>
+        <a class="studio-link studio-link--outline" href="#album">Abrir el álbum <span aria-hidden="true">↗</span></a>
       </section>
     `);
     setPageMeta(`${site.title} — ${site.names}`, site.intro);
@@ -136,7 +125,7 @@ const app: HTMLDivElement = appElement;
       <article class="memory-page">
         <a class="back-link" href="#timeline">Volver al archivo</a>
         <header class="memory-hero">
-          <img src="${memory.image}" alt="${escapeHtml(memory.alt)}">
+          <img src="${escapeHtml(memory.image)}" alt="${escapeHtml(memory.alt)}">
           <div class="memory-hero__shade"></div>
           <div class="memory-hero__title reveal">
             <p class="eyebrow">${formatDate(memory.date)} · ${escapeHtml(memory.location)}</p>
@@ -150,7 +139,7 @@ const app: HTMLDivElement = appElement;
             <button class="button button--outline" type="button" data-action="carousel" data-memory="${memory.id}">Crear carrusel 4:5</button>
             <button class="button button--text" type="button" data-action="share" data-url="${memoryUrl(memory)}">Copiar enlace</button>
           </div>
-          ${memory.demo ? '<p class="demo-note">✳ Esta memoria contiene datos demostrativos y forma parte del archivo de muestra.</p>' : '<p class="demo-note">✳ Esta memoria viene del archivo de fotos del repositorio.</p>'}
+          <p class="demo-note">✳ ${memory.demo ? 'Esta memoria forma parte del archivo de muestra.' : memory.id.startsWith('upload-') ? 'Foto publicada desde Backstage.' : 'Foto del archivo de GitHub.'}</p>
         </div>
         <a class="next-memory" href="#memory/${next.id}"><span>Siguiente memoria</span><strong>${escapeHtml(next.title)}</strong></a>
       </article>
@@ -161,7 +150,7 @@ const app: HTMLDivElement = appElement;
   function albumView(mode: 'album' | 'admin'): void {
     app.innerHTML = chrome('<div data-drive-root></div>', mode);
     const root = document.querySelector<HTMLElement>('[data-drive-root]')!;
-    disposeAlbum = mountDriveAlbum(root, mode);
+    disposeAlbum = mountDriveAlbum(root, mode, acceptGallery);
     setPageMeta(`${mode === 'admin' ? 'Backstage' : 'Nuestro álbum'} — ${site.title}`, 'Un álbum público con fotos subidas manualmente, ZIPs y fechas detectadas automáticamente.');
   }
 
@@ -172,7 +161,36 @@ const app: HTMLDivElement = appElement;
     document.querySelector('meta[property="og:description"]')?.setAttribute('content', description);
   }
 
-  function renderRoute(): void {
+  function acceptGallery(photos: UploadedPhoto[]): void {
+    galleryRequest?.abort();
+    galleryState = 'ready';
+    memories = archiveMemories(baseMemories, photos);
+  }
+
+  async function refreshArchive(): Promise<void> {
+    galleryRequest?.abort();
+    const request = new AbortController();
+    galleryRequest = request;
+    const previous = memories;
+    const previousState = galleryState;
+    try {
+      const photos = await fetchManualPhotos(AbortSignal.any([request.signal, AbortSignal.timeout(8_000)]));
+      if (request.signal.aborted) return;
+      acceptGallery(photos);
+    } catch (error) {
+      if (request.signal.aborted) return;
+      console.warn('No se pudo actualizar el archivo de Backstage.', error);
+      galleryState = 'failed';
+    } finally {
+      if (galleryRequest === request) galleryRequest = undefined;
+    }
+    if (route === 'memory-pending' || route === 'missing-memory'
+      || (route === 'home' && (galleryState === 'failed' || previousState === 'failed' || previous.length !== memories.length
+        || previous.some((item, index) => item.id !== memories[index]?.id)))) renderRoute(true);
+  }
+
+  function renderRoute(force = false): void {
+    const previousRoute = route;
     disposeAlbum?.();
     disposeAlbum = undefined;
     const hash = location.hash.slice(1);
@@ -182,31 +200,38 @@ const app: HTMLDivElement = appElement;
         route = 'memory';
         memoryView(memory);
       } else {
-        route = 'home';
-        homeView();
+        const pending = hash.startsWith('memory/upload-') && galleryState === 'loading';
+        route = pending ? 'memory-pending' : 'missing-memory';
+        const message = pending ? 'Buscando el recuerdo…' : galleryState === 'failed'
+          ? 'No pudimos consultar el álbum. Recarga para volver a intentar.' : 'Este recuerdo ya no está disponible.';
+        app.innerHTML = chrome(`<section class="section-pad"><h1 role="status">${message}</h1><a href="#timeline">Volver al archivo</a></section>`, 'memory');
+        setPageMeta(`${site.title} — Recuerdo`, message);
       }
     } else if (hash === 'admin' || hash === 'album') {
       route = hash;
       albumView(hash);
     } else {
-      const needsRender = route !== 'home';
+      const needsRender = force || route !== 'home';
       route = 'home';
       if (needsRender || !app.firstElementChild) homeView();
       requestAnimationFrame(() => {
-        if (hash) document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth' });
-        else window.scrollTo({ top: 0, behavior: needsRender ? 'instant' : 'smooth' });
+        const behavior = needsRender || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+        if (hash) document.getElementById(hash)?.scrollIntoView({ behavior });
+        else if (!force) window.scrollTo({ top: 0, behavior });
       });
     }
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    if (route !== 'home') window.scrollTo({ top: 0, behavior: 'instant' });
+    if ((previousRoute === 'admin' || previousRoute === 'album') && route !== 'admin' && route !== 'album') void refreshArchive();
     setupReveal();
   }
 
   function setupReveal(): void {
+    revealObserver?.disconnect();
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       document.querySelectorAll('.reveal').forEach(element => element.classList.add('is-visible'));
       return;
     }
-    const observer = new IntersectionObserver(entries => {
+    const observer = revealObserver = new IntersectionObserver(entries => {
       entries.forEach(entry => {
         if (entry.isIntersecting) {
           entry.target.classList.add('is-visible');
@@ -280,7 +305,8 @@ const app: HTMLDivElement = appElement;
     const label = document.querySelector('[data-sound-label]');
     if (label) label.textContent = audio.isPlaying ? 'Pausar' : 'Sonido';
   });
-  window.addEventListener('hashchange', renderRoute);
+  window.addEventListener('hashchange', () => renderRoute());
   window.addEventListener('pagehide', () => disposeAlbum?.());
   renderRoute();
+  if (route !== 'admin' && route !== 'album') void refreshArchive();
 }

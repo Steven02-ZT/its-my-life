@@ -1,6 +1,6 @@
 # It’s My Life — Alv + Sofía
 
-Archivo de pareja con estética de rock clásico y grunge. El álbum privado usa una carpeta de **Google Drive** y genera mosaicos, pósters y películas MP4 en Netlify, incluso con la web cerrada. La portada pública conserva fotos e historias de demostración; las fotos reales se ven en **Nuestro álbum** después de iniciar sesión.
+Archivo fotográfico público de pareja con formato de revista cinematográfica y estética rock. **Backstage** protege la subida y el borrado de fotos, no su visualización.
 
 Sitio: https://its-my-life-luv.netlify.app/
 
@@ -24,8 +24,21 @@ La fecha se toma, en este orden, de:
 3. Carpeta `YYYY/MM/` o `YYYY-MM/` dentro del ZIP.
 4. Fecha del día de la carga.
 
-Las fotos se muestran inmediatamente en `Nuestro álbum`, agrupadas por fecha.
-Solo una sesión autenticada puede borrar fotos.
+Tras una carga, las fotos aparecen en **Nuestro álbum** y se incorporan a la
+portada y al archivo, sin reconstruir el sitio. Solo una sesión autenticada
+puede borrar fotos. Sube únicamente fotos que quieras hacer públicas.
+
+La portada usa la foto más reciente por fecha detectada, no por día de carga.
+Cada mes genera un capítulo con su propia paleta, tratamiento fotográfico,
+titular y composición de mosaico. El mes determina el estilo, así que añadir
+fotos a un capítulo existente no lo cambia. El contador parte de la fecha más
+antigua del archivo. Cada foto tiene un enlace y permite crear un carrusel 4:5.
+
+Créditos de las fotos de muestra, bajo la [licencia de Unsplash](https://unsplash.com/license):
+[Nicolás Flor](https://unsplash.com/photos/gKgL1WlE5KM),
+[Elias Vidal](https://unsplash.com/photos/6WDI9wLOzgQ),
+[Olga Solodilova](https://unsplash.com/photos/7MfBcfrmYY4) y
+[Gavin Allanwood](https://unsplash.com/photos/7g_4k3pTCEc).
 
 ## Fotos públicas desde GitHub
 
@@ -35,8 +48,9 @@ versionadas directamente en este repositorio. Crea carpetas mensuales dentro de
 `pictures/2026-12/`), y sube ahí JPG, JPEG, PNG, WebP, AVIF o GIF.
 
 No hace falta modificar componentes ni módulos TypeScript. El build detecta las
-imágenes al volver a desplegar. Para reemplazar los demos basta con agregar la
-primera foto válida. Opcionalmente, una foto puede tener un JSON del mismo
+imágenes al volver a desplegar. En Netlify se combinan con las fotos de
+Backstage. Las fotos de muestra solo se usan cuando no hay fotos reales.
+Opcionalmente, una foto puede tener un JSON del mismo
 nombre con título, fecha, caption, ubicación, alt y capítulo. Hay una plantilla y
 los detalles completos en [`pictures/README.md`](pictures/README.md).
 
@@ -132,9 +146,15 @@ Las pruebas cubren sesiones y permisos, OAuth/PKCE, CSRF, cifrado, descargas pri
 
 Netlify lee `netlify.toml`: Node 22, build `npm run build -- --base=/`, publicación `dist`, funciones en `netlify/functions`. Sharp y el binario FFmpeg se incluyen con el generador de fondo. La función programada solo se ejecuta automáticamente en producción. Los previews no permiten conectar cuentas reales.
 
-GitHub Pages puede mostrar la portada estática, pero **no ejecuta el álbum de Drive**: requiere Netlify Functions y Blobs. Las rutas de imágenes y manifest respetan la base de compilación. El módulo antiguo de Google Photos se conserva sin uso como referencia; la app activa utiliza Drive.
+GitHub Pages muestra el archivo estático y las fotos de `pictures/`, pero no
+ejecuta las cargas de Backstage ni tiene acceso a Netlify Blobs. Las rutas de
+imágenes y manifest respetan la base de compilación.
 
 ## Privacidad y mantenimiento
+
+Para la experiencia activa, las copias optimizadas de las fotos son públicas;
+las credenciales y las sesiones de subida permanecen en el servidor. Las
+siguientes notas describen únicamente la integración anterior con Drive.
 
 El servidor verifica la identidad de Google y la lista de correos permitidos. La sesión dura hasta treinta días y usa cookie HttpOnly/SameSite; las mutaciones exigen origen y token CSRF. Solo el propietario cambia la conexión. Las rutas de archivos exigen sesión y comprueban que el archivo pertenezca al índice del álbum. No hay enlaces públicos a los blobs privados ni tokens de Google en el navegador.
 

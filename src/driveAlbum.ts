@@ -1,4 +1,5 @@
 import { escapeHtml } from './utils';
+import { fetchManualPhotos, type UploadedPhoto } from './manualGallery';
 
 interface UploadStatus {
   configured: boolean;
@@ -10,32 +11,14 @@ interface UploadStatus {
   updatedAt?: string;
 }
 
-interface UploadedPhoto {
-  id: string;
-  title: string;
-  name: string;
-  mimeType: string;
-  date: string;
-  url: string;
-  width?: number;
-  height?: number;
-  uploadedAt: string;
-  sourceDate: 'exif' | 'filename' | 'month' | 'upload';
-}
-
-interface UploadGallery {
-  photos: UploadedPhoto[];
-  updatedAt?: string;
-}
-
 const date = (value: string) => new Intl.DateTimeFormat('es', {
   dateStyle: 'long',
 }).format(new Date(`${value}T12:00:00`));
 
-export function mountDriveAlbum(root: HTMLElement, mode: 'album' | 'admin'): () => void {
+export function mountDriveAlbum(root: HTMLElement, mode: 'album' | 'admin', onGallery: (photos: UploadedPhoto[]) => void): () => void {
   const controller = new AbortController();
   let status: UploadStatus | undefined;
-  let gallery: UploadGallery = { photos: [] };
+  let photos: UploadedPhoto[] = [];
   let busy = false;
   let notice = '';
   let error = false;
@@ -89,10 +72,10 @@ export function mountDriveAlbum(root: HTMLElement, mode: 'album' | 'admin'): () 
   }
 
   function photoGrid(): string {
-    if (!gallery.photos.length) {
+    if (!photos.length) {
       return `<div class="studio-empty"><span aria-hidden="true">✳</span><h3>La próxima portada empieza con una foto.</h3><p>${mode === 'admin' ? 'Sube fotos o un ZIP desde Backstage.' : 'Todavía no se han subido recuerdos.'}</p></div>`;
     }
-    return `<div class="drive-photo-grid">${gallery.photos.map(photo => `
+    return `<div class="drive-photo-grid">${photos.map(photo => `
       <article>
         <button data-upload-photo="${escapeHtml(photo.id)}" aria-label="Ampliar ${escapeHtml(photo.title)}">
           <img loading="lazy" src="${escapeHtml(photo.url)}" alt="${escapeHtml(photo.title)}" width="${photo.width ?? 480}" height="${photo.height ?? 480}">
@@ -112,7 +95,7 @@ export function mountDriveAlbum(root: HTMLElement, mode: 'album' | 'admin'): () 
       </div>
       ${mode === 'admin' ? !status ? '<p class="admin-status" role="status">Comprobando Backstage…</p>' : status.authenticated ? renderUploader() : renderLogin() : ''}
       <section class="studio-section">
-        <div class="studio-heading"><div><p class="section-kicker">SU ARCHIVO / ${gallery.photos.length} RECUERDOS</p><h2>El material<br>de nuestra vida.</h2></div></div>
+        <div class="studio-heading"><div><p class="section-kicker">SU ARCHIVO / ${photos.length} RECUERDOS</p><h2>El material<br>de nuestra vida.</h2></div></div>
         ${photoGrid()}
       </section>
       <p class="drive-notice ${error ? 'is-error' : ''}" role="alert" ${notice ? '' : 'hidden'}>${escapeHtml(notice)}</p>
@@ -120,9 +103,11 @@ export function mountDriveAlbum(root: HTMLElement, mode: 'album' | 'admin'): () 
   }
 
   async function refresh(): Promise<void> {
-    status = await request<UploadStatus>('/status');
-    gallery = await request<UploadGallery>('/gallery');
-    if (!disposed) render();
+    photos = await fetchManualPhotos(controller.signal);
+    if (disposed) return;
+    onGallery(photos);
+    if (mode === 'admin') status = await request<UploadStatus>('/status');
+    render();
   }
 
   async function withBusy(action: () => Promise<void>): Promise<void> {
@@ -192,7 +177,7 @@ export function mountDriveAlbum(root: HTMLElement, mode: 'album' | 'admin'): () 
       });
       return;
     }
-    const photo = gallery.photos.find(item => item.id === target.dataset.uploadPhoto);
+    const photo = photos.find(item => item.id === target.dataset.uploadPhoto);
     if (!photo) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'album-dialog';
