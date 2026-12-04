@@ -384,7 +384,7 @@ video[data-clip] { background: #000; }
 .tile__play b { color: var(--accent); font-size: .7rem; }
 .player { position: relative; margin: 0; display: grid; background: #000; }
 .player__screen { position: relative; overflow: hidden; background: #000; }
-.player video { display: block; width: 100%; height: 100%; object-fit: cover; cursor: pointer; }
+.player video { display: block; width: 100%; height: 100%; object-fit: cover; cursor: pointer; filter: var(--filter); transition: filter .6s; }
 .player__big { position: absolute; inset: 50% auto auto 50%; width: clamp(3.5rem, 7vw, 5.5rem); aspect-ratio: 1; margin: calc(clamp(3.5rem, 7vw, 5.5rem) / -2) 0 0 calc(clamp(3.5rem, 7vw, 5.5rem) / -2); border: 1px solid #fff6; border-radius: 50%; background: #000a; color: var(--paper); display: grid; place-content: center; cursor: pointer; transition: opacity .35s, transform .35s var(--ease-out), background .3s; }
 .player__big svg { width: 38%; margin-left: 8%; fill: currentColor; }
 .player__big:hover { background: var(--accent); color: var(--ink); transform: scale(1.06); }
@@ -424,7 +424,7 @@ video[data-clip] { background: #000; }
 .cine__list button:hover { border-color: #5a5350; }
 .cine__list button[aria-current] { border-color: var(--accent); background: #1d1110; }
 .cine__thumb { grid-row: 1 / 3; position: relative; aspect-ratio: 16 / 10; overflow: hidden; background: #000; }
-.cine__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.cine__thumb img { width: 100%; height: 100%; object-fit: cover; filter: var(--filter); }
 .cine__thumb i { position: absolute; right: .3rem; bottom: .3rem; padding: .1rem .3rem; background: #000c; font: 500 .6rem var(--mono); font-style: normal; }
 .cine__list .label { color: var(--accent); align-self: end; }
 .cine__list strong { font: 400 .95rem/1.1 var(--display); text-transform: uppercase; overflow-wrap: anywhere; }
