@@ -6,6 +6,7 @@ import { LifeAudio } from './music';
 import { daysSince, escapeHtml, formatDate, memoryUrl } from './utils';
 import { generateCarousel } from './carousel';
 import { archiveMemories, fetchGallery, type Gallery, type Section } from './manualGallery';
+import { specialMemories, withSpecialSections } from './data/specials';
 import { buildEditions, templateInfo } from './editions';
 import { editionSection } from './templates';
 import { mountEffects } from './effects';
@@ -24,8 +25,9 @@ const monthOnly = new Intl.DateTimeFormat('es', { month: 'short' });
   const audio = new LifeAudio();
   let disposeView: (() => void) | undefined;
   let route = '';
-  let sections: Section[] = [];
-  let memories = archiveMemories(baseMemories, []);
+  const localMemories = [...baseMemories, ...specialMemories];
+  let sections: Section[] = withSpecialSections([]);
+  let memories = archiveMemories(localMemories, [], sections);
   let galleryState: 'loading' | 'ready' | 'failed' = 'loading';
   let galleryRequest: AbortController | undefined;
   let signedIn = false;
@@ -217,8 +219,8 @@ const monthOnly = new Intl.DateTimeFormat('es', { month: 'short' });
   function acceptGallery(gallery: Gallery): void {
     galleryRequest?.abort();
     galleryState = 'ready';
-    sections = gallery.sections;
-    memories = archiveMemories(baseMemories, gallery.photos, gallery.sections);
+    sections = withSpecialSections(gallery.sections);
+    memories = archiveMemories(localMemories, gallery.photos, sections);
   }
 
   async function refreshArchive(): Promise<void> {

@@ -8,8 +8,8 @@ export const songEvent = 'life:song';
 interface CineVideo { src: string; poster: string; title: string; duration: string; date: string }
 
 /**
- * Wires every [data-player]: muted autoplay while at least half on screen,
- * pause when it leaves, its own sound, seek bar and fullscreen. Only one video
+ * Wires every [data-player]: muted autoplay while at least half on screen
+ * ([data-player-sound]: with sound, muted again when it leaves), pause when it leaves, its own sound, seek bar and fullscreen. Only one video
  * has sound at a time. [data-cine] adds a playlist that swaps the main video.
  */
 export function mountPlayers(root: ParentNode, signal: AbortSignal): void {
@@ -17,7 +17,11 @@ export function mountPlayers(root: ParentNode, signal: AbortSignal): void {
   const figures = [...root.querySelectorAll<HTMLElement>('[data-player]')];
   if (!figures.length) return;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const players = figures.map(figure => ({ figure, video: figure.querySelector('video')!, userPaused: false, visible: false }));
+  const players = figures.map(figure => ({
+    figure, video: figure.querySelector('video')!, userPaused: false, visible: false,
+    /** [data-player-sound]: plays with sound while on screen, unless the person muted it there. */
+    autoSound: figure.hasAttribute('data-player-sound'), soundOff: false,
+  }));
   const byFigure = new Map(players.map(player => [player.figure, player]));
 
   const setMuted = (player: typeof players[number], muted: boolean) => {
@@ -28,6 +32,33 @@ export function mountPlayers(root: ParentNode, signal: AbortSignal): void {
     button?.setAttribute('aria-label', muted ? 'Activar sonido' : 'Silenciar');
   };
   const play = (player: typeof players[number]) => { player.video.play().catch(() => undefined); };
+  /** Gives the player the only voice on the page: other videos and the site's song go quiet. */
+  const takeSound = (player: typeof players[number]) => {
+    for (const other of players) if (other !== player) setMuted(other, true);
+    dispatchEvent(new Event(videoSoundEvent));
+    setMuted(player, false);
+  };
+  const wantsSound = (player: typeof players[number]) => player.autoSound && player.visible && !player.soundOff && !player.userPaused;
+  // Browsers refuse sound before the person has touched the page: start muted,
+  // and turn the sound on at their first tap, click or key while it is on screen.
+  let waiting: typeof players = [];
+  const onGesture = (event: Event) => {
+    // A swipe to scroll ends in touchend without counting as a real interaction.
+    if (navigator.userActivation && !navigator.userActivation.isActive) return;
+    const ready = waiting.filter(player => wantsSound(player) && !player.figure.contains(event.target as Node));
+    waiting = waiting.filter(player => !ready.includes(player));
+    ready.forEach(playWithSound);
+  };
+  for (const type of ['pointerup', 'keydown', 'touchend']) document.addEventListener(type, onGesture, { capture: true, signal });
+  const playWithSound = (player: typeof players[number]) => {
+    takeSound(player);
+    player.video.play().catch(() => {
+      if (!wantsSound(player)) return;
+      setMuted(player, true);
+      play(player);
+      if (!waiting.includes(player)) waiting.push(player);
+    });
+  };
 
   for (const player of players) {
     const { figure, video } = player;
@@ -52,6 +83,8 @@ export function mountPlayers(root: ParentNode, signal: AbortSignal): void {
         if (video.paused) { player.userPaused = false; play(player); } else { player.userPaused = true; video.pause(); }
       } else if (target.matches('[data-player-mute]')) {
         const muted = !video.muted;
+        player.soundOff = muted;
+        waiting = waiting.filter(other => other !== player);
         if (!muted) {
           // One voice at a time: quiet the other videos and the site's song.
           for (const other of players) if (other !== player) setMuted(other, true);
@@ -71,7 +104,7 @@ export function mountPlayers(root: ParentNode, signal: AbortSignal): void {
     }, { signal });
   }
 
-  addEventListener(songEvent, () => players.forEach(player => setMuted(player, true)), { signal });
+  addEventListener(songEvent, () => players.forEach(player => { setMuted(player, true); player.soundOff = true; }), { signal });
 
   // Autoplay (muted) while visible; never fight a pause the person chose.
   const observer = new IntersectionObserver(entries => {
@@ -79,8 +112,13 @@ export function mountPlayers(root: ParentNode, signal: AbortSignal): void {
       const player = byFigure.get(entry.target as HTMLElement);
       if (!player) continue;
       player.visible = entry.isIntersecting;
-      if (!player.visible) player.video.pause();
-      else if (!still && !player.userPaused) play(player);
+      if (!player.visible) {
+        player.video.pause();
+        // Off screen it goes quiet; the next time it comes back, it sounds again.
+        if (player.autoSound) { setMuted(player, true); player.soundOff = false; }
+      } else if (!still && !player.userPaused) {
+        if (wantsSound(player)) playWithSound(player); else play(player);
+      }
     }
   }, { threshold: .5 });
   players.forEach(player => observer.observe(player.figure));

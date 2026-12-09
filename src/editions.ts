@@ -39,6 +39,8 @@ export interface Edition {
   seed: number;
   /** CSS filter for the section's photos; undefined keeps the palette's look. */
   filter?: string;
+  /** Its video plays with sound while on screen. */
+  sound?: boolean;
   items: Memory[];
   source: 'section' | 'month';
 }
@@ -160,6 +162,7 @@ export function buildEditions(memories: Memory[], sections: Section[] = []): Edi
       palette: paletteFor(section.seed),
       seed: section.seed,
       filter: filterCss(section.filter, section.filterAmount),
+      ...(section.sound ? { sound: true } : {}),
       items,
       source: 'section',
     });

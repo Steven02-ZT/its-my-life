@@ -11,7 +11,7 @@ const img = (memory: Memory, extra = '', eager = false) =>
  * screen (see mountClips). It loads nothing until it is about to be seen.
  */
 const media = (memory: Memory, extra = '') => memory.video
-  ? `<video data-clip src="${escapeHtml(memory.video)}"${memory.image.startsWith('data:') ? '' : ` poster="${escapeHtml(memory.image)}"`
+  ? `<video data-clip src="${escapeHtml(memory.clip ?? memory.video)}"${memory.image.startsWith('data:') ? '' : ` poster="${escapeHtml(memory.image)}"`
     } muted playsinline loop preload="none" disablepictureinpicture aria-label="${escapeHtml(memory.alt)}"${
     memory.width && memory.height ? ` width="${memory.width}" height="${memory.height}"` : ''}${extra}></video>`
   : img(memory, extra);
@@ -350,9 +350,9 @@ const icons = {
 /** Without a real poster the browser shows the video's own first frame. */
 const posterAttr = (memory: Memory) => memory.image.startsWith('data:') ? '' : ` poster="${escapeHtml(memory.image)}"`;
 
-function player(memory: Memory, index: number, total: number, variant: 'cine' | 'reel'): string {
+function player(memory: Memory, index: number, total: number, variant: 'cine' | 'reel', sound = false): string {
   const title = escapeHtml(memory.title);
-  return `<figure class="player player--${variant}" data-player>
+  return `<figure class="player player--${variant}" data-player${sound ? ' data-player-sound' : ''}>
       <div class="player__screen">
         <video src="${escapeHtml(memory.video!)}"${posterAttr(memory)} muted playsinline loop preload="metadata"${
           memory.width && memory.height ? ` width="${memory.width}" height="${memory.height}"` : ''} aria-label="${title}"></video>
@@ -386,7 +386,7 @@ function cine(edition: Edition): string {
   const list = videos.map(memory => ({ src: memory.video, poster: memory.image.startsWith('data:') ? '' : memory.image, title: memory.title, duration: clock(memory.duration), date: formatDate(memory.date, 'short') }));
   return `${head(edition, 'ed-head--split')}
     <div class="cine${videos.length > 1 ? ' cine--list' : ''}" data-cine data-videos="${escapeHtml(JSON.stringify(list))}">
-      ${player(videos[0], 0, videos.length, 'cine')}
+      ${player(videos[0], 0, videos.length, 'cine', edition.sound)}
       ${videos.length > 1 ? `<ol class="cine__list" aria-label="Videos de ${escapeHtml(edition.title)}">${videos.map((memory, index) => `<li>
         <button type="button" data-cine-go="${index}"${index === 0 ? ' aria-current="true"' : ''}>
           <span class="cine__thumb"><img src="${escapeHtml(memory.image)}" alt="" loading="lazy"><i>${clock(memory.duration)}</i></span>

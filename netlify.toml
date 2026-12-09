@@ -13,6 +13,9 @@
 [functions."album-render-background"]
   included_files = ["server/assets/**", "node_modules/ffmpeg-static/ffmpeg"]
 
+[functions."video-preview-background"]
+  included_files = ["node_modules/ffmpeg-static/ffmpeg"]
+
 [[headers]]
   for = "/*"
   [headers.values]

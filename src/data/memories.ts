@@ -22,6 +22,8 @@ export interface Memory {
   sectionId?: string;
   /** For videos: the stream URL (`image` is then its poster) and length in seconds. */
   video?: string;
+  /** Light, silent copy of `video` (480p) for layouts that play many at once. */
+  clip?: string;
   duration?: number;
 }
 

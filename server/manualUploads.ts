@@ -33,6 +33,9 @@ export interface ManualPhoto {
   partSize?: number;
   duration?: number;
   poster?: boolean;
+  /** A light copy for layouts exists (previews.ts); and when one was last asked for. */
+  preview?: boolean;
+  previewQueuedAt?: string;
 }
 
 /** Every blob that belongs to a photo or video. */
@@ -125,11 +128,12 @@ export async function publicManualGallery() {
     sections: [...album.sections ?? []].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
     photos: [...album.photos]
       .sort((a, b) => b.date.localeCompare(a.date) || b.uploadedAt.localeCompare(a.uploadedAt))
-      .map(({ key: _key, parts: _parts, partSize: _partSize, poster, ...photo }) => ({
+      .map(({ key: _key, parts: _parts, partSize: _partSize, poster, preview, previewQueuedAt: _queued, ...photo }) => ({
         ...photo,
         url: `/api/uploads/media/${encodeURIComponent(photo.id)}`,
         // Only a real poster becomes a URL; a video without one simply has none.
         ...(photo.kind === 'video' && poster ? { poster: `/api/uploads/poster/${encodeURIComponent(photo.id)}` } : {}),
+        ...(photo.kind === 'video' && preview ? { clip: `/api/uploads/preview/${encodeURIComponent(photo.id)}` } : {}),
       })),
   };
 }

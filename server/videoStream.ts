@@ -2,7 +2,7 @@ import { byteRange } from './security';
 import { store } from './storage';
 
 /** The fields of an album entry that locate a video's blobs. */
-export interface StoredVideo { id: string; key: string; mimeType: string; size: number; parts?: number; partSize?: number; poster?: boolean }
+export interface StoredVideo { id: string; key: string; mimeType: string; size: number; parts?: number; partSize?: number; poster?: boolean; preview?: boolean }
 
 /** Netlify caps a function response near 6 MB, so each range answer stays well below. */
 export const maxRangeBytes = 3 * 1024 * 1024;
@@ -10,11 +10,15 @@ export const maxRangeBytes = 3 * 1024 * 1024;
 export const videoPrefix = (id: string) => `public/videos/${id}/`;
 export const partKey = (id: string, index: number) => `${videoPrefix(id)}part-${String(index).padStart(4, '0')}`;
 export const posterKey = (id: string) => `${videoPrefix(id)}poster.jpg`;
+/** Small, silent copy that layouts play several at a time (see previews.ts). */
+export const previewKey = (id: string) => `${videoPrefix(id)}preview.mp4`;
 
 export function videoKeys(video: Pick<StoredVideo, 'id' | 'parts' | 'poster'>): string[] {
   return [
     ...Array.from({ length: video.parts ?? 0 }, (_, index) => partKey(video.id, index)),
     ...(video.poster ? [posterKey(video.id)] : []),
+    // Deleted even if the album never recorded it, e.g. a preview finished after a delete.
+    previewKey(video.id),
   ];
 }
 

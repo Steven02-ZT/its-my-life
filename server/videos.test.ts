@@ -40,10 +40,12 @@ beforeEach(() => {
   vi.stubEnv('ALBUM_SECRET', 'test-encryption-key-that-is-long-enough');
   vi.stubEnv('ALBUM_URL', origin);
   vi.stubEnv('CONTEXT', 'production');
+  // Finishing an upload asks the background function for the light copy.
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 202 })));
   sid = randomToken();
   fixtures.entries.set(`private/upload-sessions/${digest(sid)}`, { username: 'banda', csrf: 'test-csrf', expiresAt: Date.now() + 60_000 });
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe('video uploads', () => {
   it('uploads a video in parts, serves it by ranges and deletes it', async () => {

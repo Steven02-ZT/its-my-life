@@ -431,6 +431,21 @@ export function mountBackstage(root: HTMLElement, options: Options): () => void 
       await sendPart(`/videos/${video.id}/poster`, poster, 'image/jpeg').then(() => { added++; }, () => undefined);
     }
     if (added && !signal.aborted) await refreshGallery().catch(() => undefined);
+    void fillPreviews();
+  }
+
+  /**
+   * Videos without a light copy (e.g. uploaded before it existed) ask the server
+   * for one. It is built in the background; the site uses it once it is ready.
+   */
+  const previewAsked = new Set<string>();
+  async function fillPreviews(): Promise<void> {
+    if (!status?.authenticated) return;
+    for (const video of gallery.photos.filter(photo => photo.kind === 'video' && !photo.clip && !previewAsked.has(photo.id))) {
+      previewAsked.add(video.id);
+      if (signal.aborted) return;
+      await request(`/videos/${video.id}/preview`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => undefined);
+    }
   }
 
   function setBusy(value: boolean): void {

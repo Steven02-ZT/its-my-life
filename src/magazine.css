@@ -409,13 +409,16 @@ video[data-clip] { background: #000; }
 .player__caption { display: grid; gap: .35rem; padding: 1rem .2rem 0; background: var(--tint); }
 .player__caption .label { color: var(--accent); }
 .player__note { font: italic 400 clamp(1.15rem, 1.8vw, 1.6rem)/1.25 var(--serif); color: var(--paper); }
-.player:fullscreen { background: #000; }
+.player:fullscreen { background: #000; width: 100%; }
 .player:fullscreen .player__screen { flex: 1; }
 .player:fullscreen video { object-fit: contain; }
 .player:fullscreen .player__caption { display: none; }
 .cine { display: grid; gap: 1.5rem var(--gutter); padding: 0 var(--gutter); }
 .cine--list { grid-template-columns: minmax(0, 1fr) clamp(15rem, 24vw, 21rem); align-items: stretch; }
-.player--cine .player__screen { aspect-ratio: 16 / 9; max-height: 78svh; }
+/* Never wider than 16:9 at 78% of the window's height: a capped height alone leaves black bands at the sides. */
+.player--cine { width: min(100%, calc(78svh * 16 / 9)); justify-self: center; }
+.player--cine .player__screen { aspect-ratio: 16 / 9; }
+.player--cine video { position: absolute; inset: 0; }
 /* contain: size → the list never makes the row taller; it fills the player's height and scrolls. */
 .cine__list { list-style: none; margin: 0; padding: 0 .4rem 0 0; display: grid; align-content: start; gap: .5rem; contain: size; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .cine__list::-webkit-scrollbar { width: 6px; }

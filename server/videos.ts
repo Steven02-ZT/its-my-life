@@ -4,6 +4,7 @@ import { HttpError } from './security';
 import { getJSON, setJSON, setBytes, store } from './storage';
 import { albumKey, readableTitle, requireUploadSession, textField, type ManualAlbum, type ManualPhoto } from './manualUploads';
 import { partKey, posterKey, videoKeys, videoPrefix } from './videoStream';
+import { queuePreview } from './previews';
 
 /**
  * Videos are too big for one function request (about 6 MB), so Backstage sends
@@ -133,12 +134,15 @@ export async function finishVideo(request: Request, id: string) {
     partSize: videoPartSize,
     duration,
     poster: upload.poster,
+    previewQueuedAt: now,
   };
   album.photos.push(video);
   album.updatedAt = now;
   await setJSON(albumKey, album);
   await store().delete(pendingKey(id));
-  const { key: _key, parts: _parts, partSize: _partSize, ...shown } = video;
+  // The light copy for layouts is built in the background; the video works without it meanwhile.
+  await queuePreview(id);
+  const { key: _key, parts: _parts, partSize: _partSize, previewQueuedAt: _queued, ...shown } = video;
   return { video: shown };
 }
 

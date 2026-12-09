@@ -17,6 +17,8 @@ export interface UploadedPhoto {
   sectionId?: string;
   kind?: 'video';
   poster?: string;
+  /** Light, silent copy of a video for layouts that play several at once. */
+  clip?: string;
   duration?: number;
 }
 
@@ -36,6 +38,8 @@ export interface Section {
   /** 0–100. */
   filterAmount: number;
   createdAt: string;
+  /** Its video plays with sound while on screen (special editions only). */
+  sound?: boolean;
 }
 
 export interface Gallery { photos: UploadedPhoto[]; sections: Section[] }
@@ -58,6 +62,7 @@ function isPhoto(value: unknown): value is UploadedPhoto {
     && (!('sectionId' in value) || value.sectionId === undefined || sectionId(value.sectionId))
     && (!('kind' in value) || value.kind === undefined || value.kind === 'video')
     && (!('poster' in value) || value.poster === undefined || value.poster === false || value.poster === `/api/uploads/poster/${id}`)
+    && (!('clip' in value) || value.clip === undefined || value.clip === `/api/uploads/preview/${id}`)
     && (!('duration' in value) || value.duration === undefined || (typeof value.duration === 'number' && value.duration > 0));
 }
 
@@ -114,7 +119,7 @@ export function archiveMemories(base: Memory[], photos: UploadedPhoto[], section
       caption: section?.text || 'Una foto de nuestro álbum, publicada desde Backstage.',
       chapter: 'después',
       image: photo.kind === 'video' ? photo.poster || videoPlaceholder : photo.url,
-      ...(photo.kind === 'video' ? { video: photo.url, ...(photo.duration ? { duration: photo.duration } : {}) } : {}),
+      ...(photo.kind === 'video' ? { video: photo.url, ...(photo.clip ? { clip: photo.clip } : {}), ...(photo.duration ? { duration: photo.duration } : {}) } : {}),
       alt: section ? `${section.title}: ${photo.title}` : photo.title,
       location: section?.location || 'Nuestro álbum',
       demo: false,
